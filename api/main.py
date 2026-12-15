@@ -584,3 +584,14 @@ async def delete_upload(thread_id: str):
 @app.get("/health")
 async def health():
     return {"status": "ok"}
+
+@app.get("/")
+async def root():
+    return {
+        "status": "online",
+        "service": "RAGAgent Backend API",
+        "message": "Backend is running! Please open the Frontend UI in your browser at http://localhost:5173",
+        "frontend_ui": "http://localhost:5173",
+        "api_docs": "/docs",
+    }
+

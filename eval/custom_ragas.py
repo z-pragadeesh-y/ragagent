@@ -2,7 +2,7 @@
 eval/custom_ragas.py
 
 Custom implementation of 4 core RAGAS-style metrics, scored via LLM-judge
-prompts through this project's own llm_manager (task="generate" lane).
+prompts through this project's own llm_manager (task="grade" / SIMPLE lane).
 Built after the official `ragas` PyPI package proved incompatible with this
 project's LangChain 1.x stack across 3 attempted versions (0.4.3, 0.2.15,
 0.1.21) - see git log for that investigation. Same evaluation intent as
