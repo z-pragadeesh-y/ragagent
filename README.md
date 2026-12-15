@@ -105,18 +105,84 @@ ragagent-frontend/         React (Vite) frontend — separate GitHub repo, deplo
 
 ## Installation
 
-```bash
+> **Prerequisites:** **Python 3.12+** (tested on Python `3.12` in Docker and Python `3.14` locally; `requirements.txt` pins exact package versions including `numpy==2.5.1`). Node.js 18+ is required only if running the React frontend locally.
+
+### 1. Clone and install backend dependencies
+
+**Windows (PowerShell):**
+```powershell
 git clone https://github.com/z-pragadeesh-y/ragagent.git
 cd ragagent
-
 python -m venv venv
-venv\Scripts\activate          # Windows
-# source venv/bin/activate     # macOS/Linux
-
+.\venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 ```
 
-The frontend lives in its own repository, [`ragagent-frontend`](https://github.com/z-pragadeesh-y/ragagent-frontend):
+**macOS / Linux:**
+```bash
+git clone https://github.com/z-pragadeesh-y/ragagent.git
+cd ragagent
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+```
+
+### 2. Configure environment variables
+
+Copy `.env.example` to `.env` and fill in your API keys:
+
+**Windows (PowerShell):**
+```powershell
+copy .env.example .env
+```
+
+**macOS / Linux:**
+```bash
+cp .env.example .env
+```
+
+- **Required:** `GROQ_API_KEY` (COMPLEX lane primary/fallback & SIMPLE fallback) and `NVIDIA_API_KEY` (SIMPLE lane primary & COMPLEX fallback).
+- **Optional:** `TAVILY_API_KEY` (enables live web-search fallback for out-of-scope queries; falls back to a fixed refusal message if unset) and `LM_STUDIO_*` (`LM_STUDIO_ENABLED=false` by default; enable only if running LM Studio locally).
+
+| Variable | Description |
+|---|---|
+| `GROQ_API_KEY` | **Required.** API key for Groq (COMPLEX lane primary/fallback & SIMPLE fallback) |
+| `GROQ_MODEL` | Primary Groq model on the COMPLEX lane (default: `qwen/qwen3.8-27b`) |
+| `GROQ_FALLBACK_MODEL` | Secondary Groq model on the COMPLEX lane (default: `openai/gpt-oss-120b`) |
+| `GROQ_SIMPLE_MODEL` | Groq fallback model on the SIMPLE lane (default: `openai/gpt-oss-20b`) |
+| `NVIDIA_API_KEY` | **Required.** API key for NVIDIA NIM (SIMPLE lane primary & COMPLEX fallback) |
+| `NVIDIA_BASE_URL` | NVIDIA NIM API base URL |
+| `NVIDIA_MODEL` | NVIDIA model name (default: `qwen/qwen4-35b-a3b`) |
+| `TAVILY_API_KEY` | *Optional.* API key for Tavily out-of-scope web search fallback |
+| `LM_STUDIO_ENABLED` | *Optional.* `true`/`false` ? enables local LM Studio fallback (default: `false`) |
+| `LM_STUDIO_BASE_URL` | *Optional.* Local LM Studio server URL |
+| `LM_STUDIO_MODEL` | *Optional.* Local model name in LM Studio |
+| `LLM_MAX_RETRIES_PER_PROVIDER` | Retry attempts on network/timeout errors before failing over |
+| `LLM_RETRY_BACKOFF_SECONDS` | Backoff delay (seconds) between retries |
+| `LLM_LOG_TO_FILE` | `true`/`false` ? enables logging to a file |
+| `LLM_LOG_FILE_PATH` | Log file path |
+
+### 3. Build the vector store
+
+`.chroma/` is gitignored, so build the persistent Chroma collection (`ragagent_structured`, 997 chunks) from `data/raw/*.md` before starting the API. This takes **~1?2 minutes on CPU** and downloads the ~80 MB `sentence-transformers/all-MiniLM-L6-v2` embedding model once on first run:
+
+```bash
+python -m ingestion.vectorstore
+```
+
+### 4. Run the Backend API
+
+```bash
+uvicorn api.main:app --reload --reload-dir api --reload-dir graph --reload-dir llm --reload-dir ingestion --reload-dir feedback
+```
+
+The `--reload-dir` flags scope the auto-reloader to source code only ? without them, `uvicorn --reload`'s default watcher also watches `checkpoints.sqlite` and `.chroma/`, both written to on every request, causing spurious full-server restarts mid-session.
+
+The server runs at `http://localhost:8000` by default (health check at `GET /health`).
+
+### 5. Run the Frontend (Optional)
+
+The frontend lives in its own repository, [`ragagent-frontend`](https://github.com/z-pragadeesh-y/ragagent-frontend) (also linked as a git submodule):
 
 ```bash
 git clone https://github.com/z-pragadeesh-y/ragagent-frontend.git
@@ -125,47 +191,7 @@ npm install
 npm run dev
 ```
 
-## Environment Variables
-
-Copy `.env.example` to `.env` and fill in your own values:
-
-```bash
-cp .env.example .env
-```
-
-| Variable | Description |
-|---|---|
-| `GROQ_API_KEY` | API key for Groq (primary provider for answer generation) |
-| `GROQ_MODEL` | Groq model name |
-| `NVIDIA_API_KEY` | API key for NVIDIA NIM (used for routing, grading, and query rewriting) |
-| `NVIDIA_BASE_URL` | NVIDIA NIM API base URL |
-| `NVIDIA_MODEL` | NVIDIA model name |
-| `TAVILY_API_KEY` | API key for Tavily (used for the out-of-scope web search fallback) |
-| `LM_STUDIO_ENABLED` | `true`/`false` — enables the optional local fallback model |
-| `LM_STUDIO_BASE_URL` | Local LM Studio server URL (only used if enabled) |
-| `LM_STUDIO_MODEL` | Local model name in LM Studio |
-| `LLM_MAX_RETRIES_PER_PROVIDER` | Retry attempts before failing over to the next provider |
-| `LLM_RETRY_BACKOFF_SECONDS` | Delay between retries |
-| `LLM_LOG_TO_FILE` | `true`/`false` — enables logging to a file |
-| `LLM_LOG_FILE_PATH` | Log file path |
-
-## Running the Project
-
-Run the regression test suite:
-
-```bash
-python -m graph.test_cases
-```
-
-Start the API server:
-
-```bash
-uvicorn api.main:app --reload --reload-dir api --reload-dir graph --reload-dir llm --reload-dir ingestion --reload-dir feedback
-```
-
-The `--reload-dir` flags scope the auto-reloader to source code only — without them, `uvicorn --reload`'s default watcher also watches `checkpoints.sqlite` and `.chroma/`, both written to on every request, causing spurious full-server restarts mid-session.
-
-The server runs at `http://localhost:8000` by default.
+*(Optional manual check ? **calls live LLM APIs across 10 test cases and consumes free-tier quota**: `python -X utf8 -m graph.test_cases`)*
 
 ## API Endpoints
 
@@ -214,4 +240,4 @@ MIT — see [LICENSE](./LICENSE).
 
 ## Project Background
 
-This project was built incrementally and documented in detail as it progressed. See [`DEVLOG.md`](./DEVLOG.md) for the full build history and every bug encountered along the way, and [`LEARNING_NOTES.md`](./LEARNING_NOTES.md) for the underlying concepts behind each component.
+This project was built incrementally and documented in detail as it progressed. See [`docs/DEVLOG.md`](./docs/DEVLOG.md) for the historical build log and bug investigations encountered along the way.

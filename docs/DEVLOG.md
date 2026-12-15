@@ -1,3 +1,5 @@
+> Historical engineering log written during development. Some model names/numbers here are from earlier phases; README.md and docs/architecture.html describe the current system.
+
 # RAGAgent
 
 ## Project Title

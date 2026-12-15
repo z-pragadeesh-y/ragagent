@@ -263,7 +263,7 @@ def _build_initial_state(question: str, thread_id: str, is_new_thread: bool) -> 
     already provided by the caller, we must NOT include chat_history at all,
     so the checkpointer's restored history from prior turns isn't silently
     overwritten (this exact bug was found and fixed back in Phase 4 - see
-    LEARNING_NOTES.md - and reappeared here in the new API layer until caught).
+    docs/DEVLOG.md - and reappeared here in the new API layer until caught).
 
     Plan 3: thread_id and has_uploaded_doc are now seeded here too, so
     retrieve_node (graph/nodes.py) can look up and merge in this thread's
