@@ -42,7 +42,7 @@ def classify_error(exc: Exception) -> ErrorCategory:
 
     class_name = type(exc).__name__.lower()
 
-    if status_code == 429 or "ratelimit" in class_name or "resourceexhausted" in class_name:
+    if status_code in (413, 429) or "ratelimit" in class_name or "resourceexhausted" in class_name or "rate_limit" in str(exc).lower():
         return ErrorCategory.RATE_LIMIT
 
     if status_code in (401, 403) or "authenticat" in class_name or "permissiondenied" in class_name:

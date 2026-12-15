@@ -3,9 +3,13 @@ Task-based LLM selection. Graph nodes call get_llm(task=...) instead of
 building a ChatGroq (or any provider) directly - this file decides which lane
 (and therefore which provider fallback chain) a given task should use.
 
-SIMPLE lane (NVIDIA NIM -> local LM Studio; Groq excluded to protect its quota):
+Both lanes currently use the same provider failover chain
+(Groq -> NVIDIA NIM -> local LM Studio); lane separation is by task type only,
+allowing each task group to be reconfigured independently in llm/providers.py:
+
+SIMPLE lane (Groq -> NVIDIA NIM -> local LM Studio):
     structured, low-reasoning, mostly JSON-shaped outputs.
-    Tasks: "rewrite", "route", "grade"
+    Tasks: "rewrite", "route", "grade", "hyde"
 
 COMPLEX lane (Groq -> NVIDIA NIM -> local LM Studio):
     real reasoning/synthesis quality across multi-domain context.

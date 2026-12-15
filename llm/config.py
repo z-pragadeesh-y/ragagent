@@ -4,9 +4,12 @@ variables (.env), so adding/removing/reconfiguring a provider never requires
 touching code - only .env.
 """
 import os
+from pathlib import Path
 from dataclasses import dataclass
 from dotenv import load_dotenv
 
+ENV_PATH = Path(__file__).resolve().parent.parent / ".env"
+load_dotenv(dotenv_path=ENV_PATH)
 load_dotenv()
 
 
@@ -14,7 +17,7 @@ load_dotenv()
 class ProviderSettings:
     # --- Groq (complex-lane primary) ---
     groq_api_key: str = os.getenv("GROQ_API_KEY", "")
-    groq_model: str = os.getenv("GROQ_MODEL", "groq/compound")
+    groq_model: str = os.getenv("GROQ_MODEL", "qwen/qwen3.8-27b")
 
     # --- NVIDIA NIM (simple-lane primary / complex-lane 2nd fallback) ---
     # OpenAI-compatible endpoint - free tier at https://build.nvidia.com

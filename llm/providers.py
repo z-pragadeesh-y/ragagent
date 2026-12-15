@@ -4,15 +4,14 @@ configured LangChain chat model instance, or None if that provider isn't
 configured (missing API key / package not installed) - so the manager can
 skip it cleanly instead of crashing.
 
-Two "lanes" are defined at the bottom of this file, matching different task
-needs:
+Two logical "lanes" are defined at the bottom of this file, separated by task
+type only (both currently use the same provider failover chain: Groq ->
+NVIDIA NIM -> local LM Studio, while remaining independently configurable):
   - COMPLEX_PROVIDER_BUILDERS: for real reasoning/synthesis work (answer
-    generation, decompose-and-synthesize). Groq's best model is reserved for
-    this lane only, falling back to NVIDIA NIM, then local LM Studio.
+    generation, decompose-and-synthesize). Chain: Groq -> NVIDIA NIM -> local LM Studio.
   - SIMPLE_PROVIDER_BUILDERS: for structured, low-reasoning, mostly JSON-shaped
-    outputs (query rewriting, routing, document grading). Groq is deliberately
-    excluded here to protect its quota for the complex lane - NVIDIA NIM is
-    primary, falling back to local LM Studio.
+    outputs (query rewriting, routing, document grading, HyDE). Chain:
+    Groq -> NVIDIA NIM -> local LM Studio.
 
 To add a new provider later: write one new build_x() function following this
 same pattern, then add it to whichever lane(s) make sense below.
@@ -50,6 +49,7 @@ def build_nvidia(settings: ProviderSettings, temperature: float = 0):
             api_key=settings.nvidia_api_key,
             model=settings.nvidia_model,
             temperature=temperature,
+            request_timeout=8.0,
         )
     except ImportError:
         logger.warning("langchain-openai not installed - skipping NVIDIA NIM provider")
@@ -84,8 +84,8 @@ COMPLEX_PROVIDER_BUILDERS = [
 ]
 
 SIMPLE_PROVIDER_BUILDERS = [
-    ("nvidia", build_nvidia),
     ("groq", build_groq),
+    ("nvidia", build_nvidia),
     ("local_lm_studio", build_local),
 ]
 
