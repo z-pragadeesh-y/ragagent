@@ -2,8 +2,8 @@
 Graph nodes: each takes RAGState, returns a partial state update.
 Every LLM call goes through get_llm(task=...) (llm/task_router.py), which
 picks the right lane:
-  - SIMPLE lane (NVIDIA NIM -> local LM Studio): rewrite, route, grade, hyde
-  - COMPLEX lane (Groq -> NVIDIA NIM -> local LM Studio): generate, decompose
+  - SIMPLE lane (nvidia -> groq_simple -> local_lm_studio): rewrite, route, grade, hyde
+  - COMPLEX lane (groq -> groq_fallback -> nvidia -> local_lm_studio): generate, decompose
 Nodes never know or care which provider actually answered - they only handle
 the case where an entire lane failed (AllProvidersFailedError), degrading
 gracefully instead of crashing.
@@ -24,14 +24,14 @@ decompose_retrieve_node never checked for uploads at all: both entry
 points now share one retrieval call shape.
 
 Priority 1 hardening (post-verification fix):
-1. route_after_classification no longer hard-stops at out_of_scope_node when
+1. route_after_classification no longer hard-stops at web_search_node when
    the router returns "out_of_scope" for a KB-domain question it just failed
    to topic-match (e.g. "rare earth magnets" not obviously matching
    "economics" to the router LLM). Retrieval + grade_documents_node (CRAG)
    are a far stronger, evidence-based signal than one router LLM guess, so
    retrieval now always runs and grading is the real gate. A genuinely
    out-of-scope question will still correctly fail grading after retries and
-   land on out_of_scope_node - this just removes a false negative from a
+   route to "out_of_scope" (web_search_node) - this just removes a false negative from a
    single-point-of-failure classification step.
 2. RETRIEVAL_K raised 4 -> 6 and PROMPT_TEMPLATE tightened so multi-part
    "compare X vs Y vs Z" questions (e.g. Govern/Map/Measure) get enough
@@ -165,10 +165,6 @@ def generate_node(state: RAGState) -> dict:
     return {"answer": answer}
 
 
-def out_of_scope_node(state: RAGState) -> dict:
-    """Returns a fixed response when no relevant content was found."""
-    return {"answer": "I don't have information about that in my knowledge base."}
-
 
 def route_after_relevance_check(state: RAGState) -> str:
     """Conditional edge function: decides which node runs next."""
@@ -203,7 +199,7 @@ def route_after_generate(state: RAGState) -> str:
 
 def rewrite_query_node(state: RAGState) -> dict:
     """Rewrites the raw question into a clearer, standalone, retrieval-friendly form.
-    SIMPLE lane: NVIDIA -> local (Groq excluded to protect its quota)."""
+    SIMPLE lane (nvidia -> groq_simple -> local_lm_studio)."""
     raw_q = state["question"].strip()
     if (raw_q.startswith('"') and raw_q.endswith('"')) or (raw_q.startswith("'") and raw_q.endswith("'")):
         if len(raw_q) > 2:
@@ -300,7 +296,7 @@ def route_after_classification(state: RAGState) -> str:
 
 
 def grade_documents_node(state: RAGState) -> dict:
-    """Grades all retrieved docs in a SINGLE LLM call. SIMPLE lane: NVIDIA -> local."""
+    """Grades all retrieved docs in a SINGLE LLM call. SIMPLE lane (nvidia -> groq_simple -> local_lm_studio)."""
     docs = state["retrieved_docs"]
     if not docs:
         return {"retrieved_docs": [], "grading_passed": False}

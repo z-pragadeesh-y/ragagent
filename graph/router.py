@@ -1,6 +1,6 @@
 """
 Agentic router: classifies a query into one of 4 paths before retrieval.
-Uses the SIMPLE lane (NVIDIA NIM -> local LM Studio) since routing is a
+Uses the SIMPLE lane (nvidia -> groq_simple -> local_lm_studio) since routing is a
 structured, low-reasoning, JSON-shaped task - Groq's quota is reserved for
 the complex/generation lane.
 

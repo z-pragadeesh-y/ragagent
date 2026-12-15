@@ -9,7 +9,7 @@ citation -> scope_guard]] -> update_history
 Priority 4: the "out_of_scope" node target is now graph/web_search_node.py's
 web_search_node (a real Tavily web search attempt, falling back to the old
 fixed refusal message if search is unavailable/fails/returns nothing) instead
-of nodes.py's out_of_scope_node. Both route_after_relevance_check and
+of nodes.py's old out-of-scope stub. Both route_after_relevance_check and
 route_after_grading still return the string "out_of_scope" unchanged - only
 what that string maps to in the graph changed, so no routing-function edits
 were needed. "out_of_scope" -> citation -> scope_guard -> update_history now

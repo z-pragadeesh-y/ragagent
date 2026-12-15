@@ -88,7 +88,7 @@ def injection_guard_node(state: RAGState) -> dict:
     """Checks the rewritten question for prompt injection attempts. If flagged,
     sets is_injection=True and a fixed refusal answer, so the graph can
     short-circuit straight to update_history, skipping router/retrieval/
-    generation entirely — same short-circuit shape as out_of_scope_node."""
+    generation entirely — same short-circuit shape as the direct out_of_scope route."""
     # Check raw user input (and rewritten question if different) so rewrites cannot strip injection patterns
     raw_q = state.get("question", "")
     rewritten_q = state.get("rewritten_question", "")
