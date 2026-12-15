@@ -4,14 +4,14 @@ configured LangChain chat model instance, or None if that provider isn't
 configured (missing API key / package not installed) - so the manager can
 skip it cleanly instead of crashing.
 
-Two logical "lanes" are defined at the bottom of this file, separated by task
-type only (both currently use the same provider failover chain: Groq ->
-NVIDIA NIM -> local LM Studio, while remaining independently configurable):
+Two "lanes" are defined at the bottom of this file, matching different task
+needs and conserving Groq quota:
   - COMPLEX_PROVIDER_BUILDERS: for real reasoning/synthesis work (answer
-    generation, decompose-and-synthesize). Chain: Groq -> NVIDIA NIM -> local LM Studio.
+    generation, decompose-and-synthesize). Chain:
+    groq (groq_model) -> groq_fallback (groq_fallback_model) -> nvidia -> local_lm_studio.
   - SIMPLE_PROVIDER_BUILDERS: for structured, low-reasoning, mostly JSON-shaped
     outputs (query rewriting, routing, document grading, HyDE). Chain:
-    Groq -> NVIDIA NIM -> local LM Studio.
+    nvidia -> groq_simple (groq_simple_model) -> local_lm_studio.
 
 To add a new provider later: write one new build_x() function following this
 same pattern, then add it to whichever lane(s) make sense below.
@@ -22,20 +22,30 @@ from llm.config import ProviderSettings
 logger = logging.getLogger("llm_manager")
 
 
-def build_groq(settings: ProviderSettings, temperature: float = 0):
+def build_groq(settings: ProviderSettings, temperature: float = 0, model: str | None = None):
     if not settings.groq_api_key:
         logger.warning("Groq not configured (missing GROQ_API_KEY) - skipping")
         return None
     try:
         from langchain_groq import ChatGroq
         return ChatGroq(
-            model=settings.groq_model,
+            model=model or settings.groq_model,
             api_key=settings.groq_api_key,
             temperature=temperature,
         )
     except ImportError:
         logger.warning("langchain-groq not installed - skipping Groq provider")
         return None
+
+
+def build_groq_fallback(settings: ProviderSettings, temperature: float = 0):
+    """Groq fallback model for the COMPLEX lane."""
+    return build_groq(settings, temperature=temperature, model=settings.groq_fallback_model)
+
+
+def build_groq_simple(settings: ProviderSettings, temperature: float = 0):
+    """Groq fallback model for the SIMPLE lane."""
+    return build_groq(settings, temperature=temperature, model=settings.groq_simple_model)
 
 
 def build_nvidia(settings: ProviderSettings, temperature: float = 0):
@@ -79,13 +89,14 @@ def build_local(settings: ProviderSettings, temperature: float = 0):
 
 COMPLEX_PROVIDER_BUILDERS = [
     ("groq", build_groq),
+    ("groq_fallback", build_groq_fallback),
     ("nvidia", build_nvidia),
     ("local_lm_studio", build_local),
 ]
 
 SIMPLE_PROVIDER_BUILDERS = [
-    ("groq", build_groq),
     ("nvidia", build_nvidia),
+    ("groq_simple", build_groq_simple),
     ("local_lm_studio", build_local),
 ]
 

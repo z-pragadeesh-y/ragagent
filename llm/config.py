@@ -15,15 +15,17 @@ load_dotenv()
 
 @dataclass
 class ProviderSettings:
-    # --- Groq (complex-lane primary) ---
+    # --- Groq (COMPLEX primary/fallback & SIMPLE fallback) ---
     groq_api_key: str = os.getenv("GROQ_API_KEY", "")
     groq_model: str = os.getenv("GROQ_MODEL", "qwen/qwen3.8-27b")
+    groq_fallback_model: str = os.getenv("GROQ_FALLBACK_MODEL", "openai/gpt-oss-120b")
+    groq_simple_model: str = os.getenv("GROQ_SIMPLE_MODEL", "openai/gpt-oss-20b")
 
-    # --- NVIDIA NIM (simple-lane primary / complex-lane 2nd fallback) ---
+    # --- NVIDIA NIM (SIMPLE primary / COMPLEX fallback) ---
     # OpenAI-compatible endpoint - free tier at https://build.nvidia.com
     nvidia_api_key: str = os.getenv("NVIDIA_API_KEY", "")
     nvidia_base_url: str = os.getenv("NVIDIA_BASE_URL", "https://integrate.api.nvidia.com/v1")
-    nvidia_model: str = os.getenv("NVIDIA_MODEL", "meta/llama-3.2-11b-vision-instruct")
+    nvidia_model: str = os.getenv("NVIDIA_MODEL", "qwen/qwen4-35b-a3b")
 
     # --- Local LLM via LM Studio (last resort for both lanes) ---
     # LM Studio exposes an OpenAI-compatible server. Start it from
