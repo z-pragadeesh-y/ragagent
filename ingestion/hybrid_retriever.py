@@ -57,6 +57,18 @@ def _get_reranker():
     return _reranker
 
 
+
+def is_bibliography_chunk(text: str) -> bool:
+    """Detects if a chunk is purely a reference/citation list entry."""
+    stripped = text.strip()
+    if stripped.lower().startswith("references"):
+        return True
+    url_count = len(re.findall(r"https?://", stripped))
+    has_pub_marker = any(m in stripped for m in ["Licence: CC", "Geneva: World Health", "Geneva: WHO", "New York: United Nations", "[online database]", "doi.org"])
+    has_numbered_items = len(re.findall(r"(?:^|\n)\s*\d+\.\s+", stripped)) >= 2
+    if (url_count >= 2 and has_numbered_items) or (has_pub_marker and has_numbered_items):
+        return True
+    return False
 def reciprocal_rank_fusion(vector_ranked_ids, bm25_ranked_ids, k=60):
     """Combines two ranked lists of chunk IDs into one fused score dict."""
     scores = {}
@@ -112,6 +124,7 @@ def hybrid_retrieve(
         session_vector_results = session_vectorstore.similarity_search(vector_search_query, k=fusion_k)
         vector_results = session_vector_results + vector_results
 
+    vector_results = [doc for doc in vector_results if not is_bibliography_chunk(doc.page_content)]
     vector_ids = [doc.page_content for doc in vector_results]
 
     # 2. BM25 search (keyword) - permanent corpus, restrict candidate pool to the domain if given
@@ -119,9 +132,9 @@ def hybrid_retrieve(
     bm25_scores = bm25_index.get_scores(tokenized_query)
 
     if domain_tag:
-        eligible_indices = [i for i, c in enumerate(bm25_chunks) if c.metadata.get("domain_tag") == domain_tag]
+        eligible_indices = [i for i, c in enumerate(bm25_chunks) if c.metadata.get("domain_tag") == domain_tag and not is_bibliography_chunk(c.page_content)]
     else:
-        eligible_indices = range(len(bm25_chunks))
+        eligible_indices = [i for i, c in enumerate(bm25_chunks) if not is_bibliography_chunk(c.page_content)]
 
     bm25_ranked_indices = sorted(eligible_indices, key=lambda i: bm25_scores[i], reverse=True)[:fusion_k]
     bm25_ids = [bm25_chunks[i].page_content for i in bm25_ranked_indices]
@@ -160,7 +173,7 @@ def hybrid_retrieve(
 
     # 4. Rerank the fused candidates with a cross-encoder for true relevance
     reranker = _get_reranker()
-    pairs = [[query, doc.page_content] for doc in candidate_docs]
+    pairs = [[query, f"{doc.metadata.get('section_title', '')}\n\n{doc.page_content}" if doc.metadata.get('section_title') else doc.page_content] for doc in candidate_docs]
     rerank_scores = reranker.predict(pairs) if pairs else []
 
     reranked = sorted(zip(candidate_docs, rerank_scores), key=lambda x: x[1], reverse=True)

@@ -51,7 +51,7 @@ from llm.errors import AllProvidersFailedError
 
 logger = logging.getLogger("llm_manager")
 
-RETRIEVAL_K = 8  # was 6 - gives broader chunk coverage for session uploads and multi-part questions
+RETRIEVAL_K = 5  # optimized: balanced context coverage without exceeding Groq token limits
 MAX_RETRIES = 2
 
 ALL_PROVIDERS_DOWN_MESSAGE = "All configured LLM providers are currently unavailable. Please try again shortly."
@@ -208,6 +208,11 @@ def rewrite_query_node(state: RAGState) -> dict:
     if (raw_q.startswith('"') and raw_q.endswith('"')) or (raw_q.startswith("'") and raw_q.endswith("'")):
         if len(raw_q) > 2:
             raw_q = raw_q[1:-1].strip()
+
+    # Turn 1 optimization: if no chat history, question is already standalone;
+    # avoids unnecessary LLM latency and prevents acronym expansion/drift
+    if not state.get("chat_history"):
+        return {"question": raw_q, "rewritten_question": raw_q}
 
     history_text = "\n".join(
         f"{turn['role']}: {turn['content']}" for turn in state.get("chat_history", [])

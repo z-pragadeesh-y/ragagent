@@ -23,17 +23,20 @@ from llm.errors import AllProvidersFailedError
 
 logger = logging.getLogger("llm_manager")
 
-ROUTER_PROMPT_TEMPLATE = """You are a query router for a RAG system with a knowledge base covering exactly
-these 5 topics: AI policy/risk management (NIST AI RMF), climate change (IPCC AR6), global economics (IMF
-World Economic Outlook), public health (WHO statistics), and AI/NLP research (Retrieval-Augmented Generation).
+ROUTER_PROMPT_TEMPLATE = """You are a query router for a RAG system with a knowledge base covering these 5 specific domains:
+1. AI policy, ethics, and risk management (NIST AI RMF, GOVERN, MAP, MEASURE, MANAGE, trustworthy AI)
+2. Climate change impacts, global emissions, extreme weather, and adaptation (IPCC AR6)
+3. Global economics, inflation, trade policies, commodity price shocks, and critical minerals (IMF World Economic Outlook)
+4. Public health, life expectancy trends, mortality, non-communicable diseases (NCDs), and global health metrics (WHO)
+5. AI and NLP research on Retrieval-Augmented Generation (RAG, vector search, dense embeddings, BM25, HyDE, cross-encoders, re-ranking, modular RAG)
 
 {uploaded_doc_context}
 
 Classify the user's question into EXACTLY ONE of these categories:
-- "direct": ONLY greetings (e.g. "hi", "hello", "good morning"), thank-you messages, or meta questions asking about the assistant's own capabilities/identity (e.g. "who are you?", "what can you do?")
-- "simple": a single, focused question about ONE of the 5 topics above, OR about the uploaded document (if attached)
-- "decompose": a question that genuinely combines TWO OR MORE distinct topics (combining TWO of the 5 topics above, OR combining the uploaded document with ONE of the 5 topics above)
-- "out_of_scope": ANY question about general knowledge, TV shows, movies (e.g. "what is Breaking Bad?"), places/geography (e.g. "where is Tambaram?"), sports, news, weather, or external topics NOT in the 5 topics above AND NOT in the uploaded document
+- "direct": ONLY greetings (e.g. "hi", "hello", "hey"), thank-you messages, or meta questions asking about the assistant's own identity, capabilities, or topics (e.g. "who are you?", "what can you do?", "what topics do you cover?")
+- "simple": ANY focused question about ANY of the 5 domains above (including ANY question about RAG, retrieval-augmented generation, NIST AI framework, climate change, economics, inflation, public health, or NCDs), OR about an uploaded document (if attached)
+- "decompose": a question that explicitly combines TWO OR MORE distinct domains from the 5 topics above (e.g. climate + health, AI policy + economics, IMF + WHO), OR combines the uploaded document with one of the 5 domains above
+- "out_of_scope": questions on topics COMPLETELY UNRELATED to the 5 domains above (e.g. entertainment, movies, TV series, actors, geography/capitals of cities/countries, sports, cooking recipes, daily weather, coding in generic languages) AND NOT in the uploaded document
 
 Respond with ONLY a JSON object, no other text, in this exact format:
 {{"category": "simple", "sub_questions": []}}
@@ -41,7 +44,7 @@ Respond with ONLY a JSON object, no other text, in this exact format:
 For "decompose", split the question into 2-3 standalone sub-questions in "sub_questions". If one part of
 the question is about the uploaded document, phrase that sub-question so it stands alone and clearly
 refers to the uploaded document's subject matter.
-For all other categories, "sub_questions" should be an empty list.
+For all other categories ("direct", "simple", "out_of_scope"), "sub_questions" MUST be an empty list [].
 
 Question: {question}
 

@@ -69,7 +69,7 @@ def _get_tavily_client():
     return TavilyClient(api_key=settings.tavily_api_key)
 
 
-def _search_web(query: str, max_results: int = 5) -> list[Document]:
+def _search_web(query: str, max_results: int = 3) -> list[Document]:
     """Runs a Tavily search and wraps each result as a Document with the
     SAME metadata shape citation_node.py already reads for KB chunks -
     domain_tag="web" is the only signal distinguishing these from KB
@@ -80,26 +80,20 @@ def _search_web(query: str, max_results: int = 5) -> list[Document]:
 
     results = []
     try:
-        response = client.search(query=query, max_results=max_results, search_depth="advanced")
+        response = client.search(query=query, max_results=max_results, search_depth="basic")
         results = response.get("results", [])
     except Exception as exc:
-        logger.warning("web_search_node: Tavily search (advanced) failed (%s), trying basic", exc)
-
-    if not results:
-        try:
-            response = client.search(query=query, max_results=max_results, search_depth="basic")
-            results = response.get("results", [])
-        except Exception as exc:
-            logger.warning("web_search_node: Tavily search (basic) failed (%s)", exc)
-            return []
+        logger.warning("web_search_node: Tavily search failed (%s)", exc)
+        return []
 
     docs = []
     for result in results:
         content = result.get("content", "")
         if not content:
             continue
+        # Truncate web passages to keep context compact and within Groq token limits
         docs.append(Document(
-            page_content=content,
+            page_content=content[:600],
             metadata={
                 "source": result.get("url", "unknown"),
                 "document_title": result.get("title", "Web result"),
