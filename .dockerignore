@@ -1,31 +1,40 @@
-# --- Local Python environment (Windows binaries, wrong OS for the container) ---
+# --- Local Python environment & tooling ---
 venv/
 venv_test/
 __pycache__/
 *.pyc
+.agents/
 
-# --- Git metadata (not needed to run the app) ---
+# --- Git metadata ---
 .git/
 .gitignore
+.gitmodules
+.gitattributes
 
-# --- Local secrets (passed in at runtime instead, never baked into the image) ---
+# --- Local secrets (passed in via Cloud Run env vars at runtime, never baked) ---
 .env
+.env.*
+!.env.example
 
-# --- Runtime databases (should be created fresh inside the container, not copied stale) ---
-checkpoints.sqlite
-feedback.sqlite
+# --- Runtime databases & ephemeral session artifacts ---
+checkpoints.sqlite*
+feedback.sqlite*
+.chroma_sessions/
+data/uploaded_markdown/
 
-# --- Docs / non-runtime files (don't need to be in the deployed image) ---
+# --- Docs, evals & non-runtime files (data/raw/*.md and .chroma/ MUST stay included) ---
+docs/
+eval/
 README.md
 DEVLOG.md
 LEARNING_NOTES.md
-RAG_Project_Roadmap_v2_updated.docx
 LICENSE
+RAG_Project_Roadmap_v2_updated.docx
 
-# --- IDE/OS clutter ---
+# --- IDE / OS clutter ---
 .vscode/
 .idea/
 Thumbs.db
 
-# --- Frontend submodule (not needed in backend Docker image) ---
+# --- Frontend submodule (hosted separately on Vercel) ---
 ragagent-frontend/
