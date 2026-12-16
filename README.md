@@ -4,7 +4,7 @@
 
 A Conversational Retrieval-Augmented Generation (RAG) system built with LangGraph, combining hybrid retrieval, agentic query routing, self-correcting retrieval, dynamic document ingestion, source citation, a live web-search fallback, and safety guardrails into a single containerized pipeline with a React UI and FastAPI backend.
 
-This was built as a learning project to understand how a RAG system evolves from a simple retrieve-and-generate loop into a more structured, agentic pipeline, and then into a deployed product. It answers questions using a fixed local knowledge base covering five domains — AI policy, climate science, economics, public health, and AI research — grounds every answer in retrieved source material rather than the language model's own memorized knowledge, lets users upload their own documents to query alongside (or instead of) that knowledge base, and falls back to a real, clearly-labeled web search rather than a dead-end refusal when a question genuinely falls outside all of the above.
+This was built as a learning project to understand how a RAG system evolves from a simple retrieve-and-generate loop into a more structured, agentic pipeline, and then into a containerized application. It answers questions using a fixed local knowledge base covering five domains — AI policy, climate science, economics, public health, and AI research — grounds answers from the knowledge base in retrieved source material rather than the language model's own memorized knowledge, lets users upload their own documents to query alongside (or instead of) that knowledge base, and falls back to web search (with fallback answers clearly labelled as coming from the web) rather than a dead-end refusal when a question genuinely falls outside all of the above.
 
 ## Demo
 
@@ -24,11 +24,11 @@ An interactive, explorable architecture diagram is available — zoom, pan, trac
 - **Corrective Retrieval (CRAG)** — grades retrieved documents for relevance and retries with a reformulated query if the initial retrieval is weak
 - **HyDE Query Expansion** — generates a hypothetical answer passage to improve vector search on short or ambiguous questions
 - **Structure-Aware Chunking** — splits documents along real section boundaries rather than fixed character counts, and attaches section/domain metadata
-- **Dynamic Document Upload** — upload your own PDF/TXT/MD document through the live app and ask questions against it, either alone or combined with the permanent knowledge base in the same conversation; uploaded content is fused into the *same* hybrid retrieval ranking as the permanent corpus, not retrieved separately
+- **Dynamic Document Upload** — upload your own PDF/TXT/MD document through the app and ask questions against it, either alone or combined with the permanent knowledge base in the same conversation; uploaded content is fused into the *same* hybrid retrieval ranking as the permanent corpus, not retrieved separately
 - **Web Search Fallback** — questions genuinely outside the knowledge base (confirmed by CRAG, not just an initial routing guess) are answered via a real, live Tavily web search rather than a fixed refusal, always clearly labeled "Based on a web search" and cited the same way as knowledge-base answers
 - **Inline Source Citations** — answers include `[Source N]` citations validated against the documents actually retrieved (knowledge base *or* web search), so citations pointing to non-existent sources are detected and removed
 - **Basic Guardrails** — a regex + LLM-based check for prompt injection attempts on input, and an LLM-based output check that catches ungrounded opinion/advice drift while still allowing correctly-cited web-sourced answers through
-- **Real-Time Pipeline Inspector** — the live frontend streams and displays exactly which pipeline stages ran for each question, in the order they actually ran, via Server-Sent Events — not a fixed animation
+- **Real-Time Pipeline Inspector** — the React frontend streams and displays exactly which pipeline stages ran for each question, in the order they actually ran, via Server-Sent Events — not a fixed animation
 - **Feedback Logging** — each query, answer, and guardrail flag is logged to a local SQLite database for later review
 - **Multi-Provider LLM Failover** — automatically falls back across Groq, NVIDIA NIM, and an optional local LM Studio model if a provider is unavailable or rate-limited
 - **Conversational Memory** — multi-turn conversations are persisted across sessions using LangGraph's SQLite checkpointing
@@ -84,9 +84,8 @@ Response streamed back (live Pipeline Inspector) + feedback logged
 | Web Search | Tavily |
 | Backend API | FastAPI |
 | Storage | SQLite (conversation state and feedback logs) |
-| Frontend | React (Vite), Framer Motion |
+| Frontend | React 18 + Vite + Framer Motion (runs locally) |
 | Containerization | Docker (previously deployed on Google Cloud Run) |
-| Frontend | React 18 + Vite, runs locally |
 
 ## Folder Structure
 
@@ -156,19 +155,19 @@ cp .env.example .env
 | `NVIDIA_BASE_URL` | NVIDIA NIM API base URL |
 | `NVIDIA_MODEL` | NVIDIA model name (default: `qwen/qwen4-35b-a3b`) |
 | `TAVILY_API_KEY` | *Optional.* API key for Tavily out-of-scope web search fallback |
-| `LM_STUDIO_ENABLED` | *Optional.* `true`/`false` ? enables local LM Studio fallback (default: `false`) |
+| `LM_STUDIO_ENABLED` | *Optional.* `true`/`false` — enables local LM Studio fallback (default: `false`) |
 | `LM_STUDIO_BASE_URL` | *Optional.* Local LM Studio server URL |
 | `LM_STUDIO_MODEL` | *Optional.* Local model name in LM Studio |
 | `LLM_MAX_RETRIES_PER_PROVIDER` | Retry attempts on network/timeout errors before failing over |
 | `LLM_RETRY_BACKOFF_SECONDS` | Backoff delay (seconds) between retries |
-| `LLM_LOG_TO_FILE` | `true`/`false` ? enables logging to a file |
+| `LLM_LOG_TO_FILE` | `true`/`false` — enables logging to a file |
 | `LLM_LOG_FILE_PATH` | Log file path |
 | `CORS_ORIGINS` | Comma-separated allowed frontend origins (default: `http://localhost:5173,http://127.0.0.1:5173`) |
 | `RATE_LIMIT_PER_MIN` | Per-IP sliding-window request limit/minute on `/chat`, `/chat/stream`, and `/upload` returning HTTP `429` (default: `30`; questions are capped at `2000` characters, returning HTTP `422`) |
 
 ### 3. Build the vector store
 
-`.chroma/` is gitignored, so build the persistent Chroma collection (`ragagent_structured`, 1026 chunks) from `data/raw/*.md` before starting the API. This takes **~1?2 minutes on CPU** and downloads the ~80 MB `sentence-transformers/all-MiniLM-L6-v2` embedding model once on first run:
+`.chroma/` is gitignored, so build the persistent Chroma collection (`ragagent_structured`, 1026 chunks) from `data/raw/*.md` before starting the API. This takes **~1-2 minutes on CPU** and downloads the ~80 MB `sentence-transformers/all-MiniLM-L6-v2` embedding model once on first run:
 
 ```bash
 python -m ingestion.vectorstore
