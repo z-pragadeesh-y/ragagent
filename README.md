@@ -1,15 +1,14 @@
 # RAGAgent
 
-A Conversational Retrieval-Augmented Generation (RAG) system built with LangGraph, combining hybrid retrieval, agentic query routing, self-correcting retrieval, dynamic document ingestion, source citation, a live web-search fallback, and safety guardrails into a single pipeline — deployed as a real, publicly-reachable web app, not just a local API.
+A Conversational Retrieval-Augmented Generation (RAG) system built with LangGraph, combining hybrid retrieval, agentic query routing, self-correcting retrieval, dynamic document ingestion, source citation, a live web-search fallback, and safety guardrails into a single containerized pipeline with a React UI and FastAPI backend.
 
 This was built as a learning project to understand how a RAG system evolves from a simple retrieve-and-generate loop into a more structured, agentic pipeline, and then into a deployed product. It answers questions using a fixed local knowledge base covering five domains — AI policy, climate science, economics, public health, and AI research — grounds every answer in retrieved source material rather than the language model's own memorized knowledge, lets users upload their own documents to query alongside (or instead of) that knowledge base, and falls back to a real, clearly-labeled web search rather than a dead-end refusal when a question genuinely falls outside all of the above.
 
-## Live Demo
+## Demo
 
-- **App:** [ragagent-frontend.vercel.app](https://ragagent-frontend.vercel.app/)
-- **Backend API:** [ragagent-backend on Google Cloud Run](https://ragagent-backend-643122500993.us-central1.run.app)
+This project was deployed on Google Cloud Run (with the React UI on Vercel) during development and later taken down to avoid ongoing cloud billing. Everything runs locally or inside Docker in about 10 minutes using the setup steps below.
 
-The backend runs on Cloud Run's free tier with scale-to-zero, so the very first request after a period of inactivity can take up to a couple of minutes while the container cold-starts (loading the embedding model, reranker, and LLM manager) — subsequent requests are fast. This is an intentional cost trade-off, not a bug.
+<!-- TODO: add demo GIF here -->
 
 ## 🗺️ Architecture Diagram
 
@@ -85,8 +84,8 @@ Response streamed back (live Pipeline Inspector) + feedback logged
 | Backend API | FastAPI |
 | Storage | SQLite (conversation state and feedback logs) |
 | Frontend | React (Vite), Framer Motion |
-| Backend Hosting | Google Cloud Run |
-| Frontend Hosting | Vercel |
+| Containerization | Docker (previously deployed on Google Cloud Run) |
+| Frontend | React 18 + Vite, runs locally |
 
 ## Folder Structure
 
@@ -100,7 +99,7 @@ feedback/                  Live query/answer logging
 data/raw/                  Source knowledge base documents
 data/uploaded_markdown/    Persisted, structured markdown for user-uploaded documents
 docs/                      Interactive architecture diagram
-ragagent-frontend/         React (Vite) frontend — separate GitHub repo, deployed on Vercel
+ragagent-frontend/         React (Vite) frontend submodule — runs locally
 ```
 
 ## Installation
@@ -161,6 +160,7 @@ cp .env.example .env
 | `LLM_RETRY_BACKOFF_SECONDS` | Backoff delay (seconds) between retries |
 | `LLM_LOG_TO_FILE` | `true`/`false` ? enables logging to a file |
 | `LLM_LOG_FILE_PATH` | Log file path |
+| `CORS_ORIGINS` | Comma-separated allowed frontend origins (default: `http://localhost:5173,http://127.0.0.1:5173`) |
 
 ### 3. Build the vector store
 
@@ -176,7 +176,7 @@ python -m ingestion.vectorstore
 uvicorn api.main:app --reload --reload-dir api --reload-dir graph --reload-dir llm --reload-dir ingestion --reload-dir feedback
 ```
 
-The `--reload-dir` flags scope the auto-reloader to source code only ? without them, `uvicorn --reload`'s default watcher also watches `checkpoints.sqlite` and `.chroma/`, both written to on every request, causing spurious full-server restarts mid-session.
+The `--reload-dir` flags scope the auto-reloader to source code only — without them, `uvicorn --reload`'s default watcher also watches `checkpoints.sqlite` and `.chroma/`, both written to on every request, causing spurious full-server restarts mid-session.
 
 The server runs at `http://localhost:8000` by default (health check at `GET /health`).
 
@@ -191,7 +191,20 @@ npm install
 npm run dev
 ```
 
-*(Optional manual check ? **calls live LLM APIs across 10 test cases and consumes free-tier quota**: `python -X utf8 -m graph.test_cases`)*
+*(Optional manual check — **calls live LLM APIs across 10 test cases and consumes free-tier quota**: `python -X utf8 -m graph.test_cases`)*
+
+### Run with Docker
+
+```bash
+docker build -t ragagent .
+docker run -p 8000:8000 --env-file .env ragagent
+```
+
+Then open `http://localhost:8000/docs` (or `GET http://localhost:8000/health`). Note that the image is about **3.4 GB** and the first build takes **~15 minutes** because CPU PyTorch and both HuggingFace models (`all-MiniLM-L6-v2` and `ms-marco-MiniLM-L-6-v2`) are baked into the image.
+
+### Deployment notes
+
+- The async `/upload` status tracker (`_upload_status`) is an in-process dictionary and assumes a single-process / single-container deployment (such as local `uvicorn` or a single Docker container).
 
 ## API Endpoints
 
@@ -223,7 +236,6 @@ Questions outside the five covered domains (AI policy, climate, economics, healt
 
 - Uploading a large document (roughly 900KB+) currently times out during ingestion. Smaller documents (tested up to several hundred KB) work correctly. This is a known, deferred gap requiring a real background-job/queue architecture rather than a prompt-level fix.
 - The `/chat/stream` endpoint streams real, live pipeline *stage* progress (which node ran, with what result) but not token-by-token answer generation — the final answer text itself still arrives as one event once generation completes.
-- Cloud Run's `--max-instances=1` + scale-to-zero configuration means the first request after a period of inactivity is slow (cold start); this is an accepted cost trade-off, not a bug.
 - The backend currently has no rate limiting on its public endpoints.
 
 ## Future Improvements

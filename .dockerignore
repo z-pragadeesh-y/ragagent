@@ -11,7 +11,7 @@ __pycache__/
 .gitmodules
 .gitattributes
 
-# --- Local secrets (passed in via Cloud Run env vars at runtime, never baked) ---
+# --- Local secrets (passed in via runtime env vars instead, never baked) ---
 .env
 .env.*
 !.env.example
@@ -34,5 +34,5 @@ RAG_Project_Roadmap_v2_updated.docx
 .idea/
 Thumbs.db
 
-# --- Frontend submodule (hosted separately on Vercel) ---
+# --- Frontend submodule (built/run separately) ---
 ragagent-frontend/

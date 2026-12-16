@@ -41,23 +41,19 @@ graph state, since graph/nodes.py's retrieve_node needs thread_id to look
 up whether this conversation has a session doc to merge into retrieval.
 
 FIX (large-upload 504 timeout): /upload was previously synchronous - the
-whole request (save file -> extract text -> markdown_generator's sequential
-windowed LLM calls -> chunk -> embed) had to complete inside ONE HTTP
-request, so any document needing enough windows to exceed Cloud Run's
-request timeout (900s) failed with a 504, no matter how high that timeout
-was set - the real bottleneck is unbounded, timeout-ceiling-agnostic work
-happening synchronously inside a request/response cycle.
+whole request (save file -> extract text -> markdown structuring -> chunk -> embed)
+had to complete inside ONE HTTP request, so large documents risked hitting
+HTTP request timeouts.
 
 /upload now returns almost immediately with {"status": "processing"} and
 kicks off ingestion in a background thread. A new in-memory status table
 (_upload_status) tracks each thread_id's progress; GET /upload/status/
 {thread_id} lets the frontend poll until status flips to "ready" or "error".
 This is intentionally a simple in-process dict, not a database/queue - safe
-because Cloud Run is running with --max-instances=1 (single container, see
-Cloud Run migration notes), so there's no multi-instance consistency
-problem. If max-instances is ever raised above 1, this table needs to move
-to a shared store (Redis, Firestore, etc.) since each instance would only
-see its own in-memory copy.
+for a single-process / single-container deployment, so there is no
+multi-instance consistency problem. If scaled to multiple workers/instances,
+this table needs to move to a shared store (Redis, Firestore, etc.) since
+each instance would only see its own in-memory copy.
 
 FRONTEND NOTE: this is a backend-only fix. The frontend's upload flow must
 be updated to (1) read {"status": "processing"} from the initial POST
@@ -95,6 +91,7 @@ sequence.
 """
 import asyncio
 import json
+import os
 import queue
 import tempfile
 import threading
@@ -122,18 +119,20 @@ from ingestion.session_store import (
 
 app = FastAPI(title="RAGAgent API")
 
-# CORS: the frontend runs on a different origin than this API (localhost:5173
-# during development, a Vercel domain once deployed), so the browser blocks
-# fetch() calls unless this API explicitly allows it. allow_origins is kept
-# as an explicit list rather than "*" so credentials/cookies could be added
-# later without hitting the browser's "wildcard + credentials" restriction.
+# CORS: the frontend runs on a different origin than this API (e.g.
+# localhost:5173 during development), so the browser blocks fetch() calls
+# unless this API explicitly allows it. Origins are configured via the
+# comma-separated CORS_ORIGINS env var rather than "*" so credentials/cookies
+# remain compatible.
+CORS_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",")
+    if origin.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "https://ragagent-frontend.vercel.app",
-    ],
+    allow_origins=CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -146,8 +145,8 @@ ALLOWED_UPLOAD_EXTENSIONS = {".pdf", ".txt", ".md"}
 MAX_UPLOAD_BYTES = 15 * 1024 * 1024  # 15 MB - generous for text/policy-doc-sized PDFs
 
 # In-memory upload status table: thread_id -> {"status": ..., "filename": ...,
-# "chunks_stored": ..., "error": ...}. See module docstring FIX note above
-# for why this is safe only at --max-instances=1.
+# "chunks_stored": ..., "error": ...}. Assumes a single-process /
+# single-instance deployment (see module docstring FIX note above).
 _upload_status: dict = {}
 _upload_status_lock = threading.Lock()
 
@@ -412,7 +411,7 @@ def _stream_graph_worker(question: str, thread_id: str, is_new_thread: bool, q: 
             **result,
         })
     except Exception as exc:
-        # Log the real exception server-side (visible in Cloud Run logs);
+        # Log the real exception in server logs;
         # only the friendly message reaches the client over SSE.
         print(f"[chat_stream] worker failed: {exc!r}")
         q.put({"type": "error", "error": _friendly_error_message(exc)})
