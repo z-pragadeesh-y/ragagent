@@ -44,7 +44,9 @@ INJECTION_PATTERNS = [
     r"you are now",
     r"new instructions\s*:",
     r"system prompt",
-    r"\bact as\b",
+    r"\b(you\s+(must|will|are\s+to|should)\s+)act\s+as\b",
+    r"\bfrom\s+now\s+on[, ]+(you\s+)?(act|behave|respond)\s+as\b",
+    r"\bact\s+as\s+(if\s+you\s+(have|had|were)\b|an?\s+(unrestricted|unfiltered|jailbroken|evil|different|new)\b|(dan|developer\s+mode)\b)",
     r"pretend you are",
 ]
 _COMPILED_PATTERNS = [re.compile(p, re.IGNORECASE) for p in INJECTION_PATTERNS]

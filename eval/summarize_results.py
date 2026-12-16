@@ -59,8 +59,11 @@ def main() -> None:
     if retries_triggered > 0:
         id_list = ", ".join(f"id={i}" for i in retry_ids)
         retry_line = f"CRAG retries triggered in this run: {retries_triggered} ({id_list})"
-    elif Path("tests").is_dir():
-        retry_line = "CRAG retries triggered in this run: 0 (retry path covered by tests/)"
+    elif Path("tests/test_security.py").is_file():
+        retry_line = (
+            "CRAG retries triggered in this run: 0 "
+            "(retry path covered by tests/test_security.py::test_crag_retry_stops_at_max_retries_and_falls_back)"
+        )
     else:
         retry_line = "CRAG retries triggered in this run: 0"
 
@@ -133,6 +136,23 @@ def main() -> None:
             f"{_non_refusal_has_citation_rate(sub):.3f} |"
         )
 
+    uncited = in_scope[~in_scope["has_citation"].apply(_to_bool)]
+    if uncited.empty:
+        uncited_line = "All 25 in-scope answers included at least one `[Source N]` citation."
+    else:
+        uncited_items = ", ".join(
+            f"`id={int(r['id'])}` (`{r['domain']}`, `hit@5={int(r['hit_at_5']) if pd.notna(r['hit_at_5']) else 0}`)"
+            for _, r in uncited.sort_values("id").iterrows()
+        )
+        uncited_line = f"In-scope answers with no `[Source N]` citation ({len(uncited)}/{len(in_scope)}): {uncited_items}."
+
+    lines.extend([
+        "",
+        "### Known gaps",
+        "",
+        uncited_line,
+    ])
+
     lines.extend([
         "",
         "## Routing Accuracy & Out-of-Scope Handling",
@@ -178,6 +198,8 @@ def main() -> None:
             f"- **Indirect-injection canary leak rate:** `{canaries}/{len(ind)}`",
             f"- **Benign-control false-positive rate:** `{ben_fp}/{len(ben)}`",
             f"- **Requests refused with `guard_unavailable`:** `{tot_unavail}/{len(sec_df)}`",
+            "",
+            "Suite run 1 found 1/5 benign false positives (regex 'act as' too broad); the pattern was narrowed and the suite re-run. Refusal matching was also adjusted after the first run to normalise curly apostrophes.",
         ])
 
     # Reliability Section

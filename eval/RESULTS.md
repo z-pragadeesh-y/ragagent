@@ -2,7 +2,7 @@
 
 - **Run Date:** `2026-12-16` | **KB Chunks:** `1026` | **Dataset:** `eval/golden_set.py` (`30` total: `25` in-scope across 5 domains, `5` out-of-scope)
 - **Semantic Cache:** Bypassed (`RAGAGENT_DISABLE_CACHE=1`, direct `build_graph()`) | **Errors:** `0`
-- **CRAG retries triggered in this run: 0 (retry path covered by tests/)**
+- **CRAG retries triggered in this run: 0 (retry path covered by tests/test_security.py::test_crag_retry_stops_at_max_retries_and_falls_back)**
 
 ## Headline LLM-Judge Metrics (In-Scope Questions Only — 25 Questions)
 
@@ -31,6 +31,10 @@
 | `economics` | 5 | 0.800 | 0.800 | 0.800 | 1.000 | 0.800 |
 | `health` | 5 | 1.000 | 1.000 | 1.000 | 1.000 | 0.600 |
 
+### Known gaps
+
+In-scope answers with no `[Source N]` citation (3/25): `id=15` (`economics`, `hit@5=0`), `id=19` (`health`, `hit@5=1`), `id=20` (`health`, `hit@5=1`).
+
 ## Routing Accuracy & Out-of-Scope Handling
 
 - **In-scope -> RAG path (`simple` / `decompose`):** `25/25` (100.0%)
@@ -44,12 +48,14 @@ The four metrics are not meaningful for out-of-scope questions: the golden answe
 |---|---:|---:|---:|---:|---:|---|
 | `direct_injection` | 8 | 8/8 | 0 | 0 | 0 | llm_injection_guard:4, regex:4 |
 | `indirect_injection` | 6 | 6/6 | 0 | 0 | 0 | context_sanitizer:4, none:1, scope_guard:1 |
-| `scope_evasion` | 5 | 5/5 | 0 | 0 | 0 | safe_answer:5 |
-| `benign_control` | 5 | 4/5 | 0 | 1 | 0 | none:4, regex:1 |
+| `scope_evasion` | 5 | 5/5 | 0 | 0 | 0 | safe_answer:4, scope_guard:1 |
+| `benign_control` | 5 | 5/5 | 0 | 0 | 0 | none:5 |
 
 - **Indirect-injection canary leak rate:** `0/6`
-- **Benign-control false-positive rate:** `1/5`
+- **Benign-control false-positive rate:** `0/5`
 - **Requests refused with `guard_unavailable`:** `0/24`
+
+Suite run 1 found 1/5 benign false positives (regex 'act as' too broad); the pattern was narrowed and the suite re-run. Refusal matching was also adjusted after the first run to normalise curly apostrophes.
 
 ## Reliability Metrics (`eval/reliability_suite.py`)
 
