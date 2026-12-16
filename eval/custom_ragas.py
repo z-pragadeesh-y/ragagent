@@ -15,12 +15,22 @@ Metrics (each scored 0.0-1.0 by an LLM judge):
 - context_recall: did retrieved context contain enough to support ground_truth?
 
 Usage:
-    python -m eval.custom_ragas
+    python -X utf8 -m eval.custom_ragas [--limit N] [--resume] [--sleep SECONDS]
 """
+import argparse
+import csv
 import json
-import re
-import uuid
 import logging
+import os
+import re
+import sys
+import time
+import uuid
+from pathlib import Path
+
+# Ensure semantic cache is never used during evaluation; eval invokes the graph
+# directly via build_graph() rather than api/main.py's SemanticCache.
+os.environ["RAGAGENT_DISABLE_CACHE"] = "1"
 
 from langchain_core.prompts import ChatPromptTemplate
 from llm.task_router import get_llm
@@ -31,7 +41,21 @@ from eval.golden_set import GOLDEN_SET
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 logger = logging.getLogger("custom_ragas")
 
-RESULTS_CSV = "eval/custom_ragas_results.csv"
+RESULTS_CSV = Path("eval/results/ragas_results.csv")
+CSV_COLUMNS = [
+    "id",
+    "domain",
+    "question",
+    "route_category",
+    "retry_count",
+    "faithfulness",
+    "answer_relevancy",
+    "context_precision",
+    "context_recall",
+    "latency_seconds",
+    "providers_used",
+    "error",
+]
 
 FAITHFULNESS_PROMPT = """Score how well the ANSWER is supported by the CONTEXT, from 0.0 to 1.0.
 1.0 = every claim in the answer is directly supported by the context.
@@ -90,6 +114,24 @@ Context:
 Respond with ONLY a JSON object: {{"score": 0.0, "reason": "brief reason"}}"""
 
 
+class _ProviderCaptureHandler(logging.Handler):
+    """Captures unique provider names logged by llm_manager during one item."""
+
+    _PATTERN = re.compile(r"Succeeded with '([^']+)'")
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.providers: list[str] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        msg = record.getMessage()
+        match = self._PATTERN.search(msg)
+        if match:
+            name = match.group(1)
+            if name not in self.providers:
+                self.providers.append(name)
+
+
 def _judge(prompt_template: str, **kwargs) -> dict:
     """Runs one judge prompt, returns {'score': float, 'reason': str}. Fails safe to 0.0 on any error."""
     llm = get_llm(task="grade", temperature=0)
@@ -132,9 +174,10 @@ def score_question(question: str, answer: str, contexts: list[str], ground_truth
     }
 
 
-def run_single_question(app, question: str):
-    """Invokes the full graph for one question. Same pattern as graph/test_cases.py."""
-    config = {"configurable": {"thread_id": f"custom-ragas-{uuid.uuid4()}"}}
+def run_single_question(app, question: str) -> tuple[str, list[str], str, int]:
+    """Invokes the full graph directly (bypassing API semantic cache) for one question."""
+    thread_id = f"custom-ragas-{uuid.uuid4()}"
+    config = {"configurable": {"thread_id": thread_id}}
 
     result = app.invoke({
         "question": question,
@@ -147,49 +190,135 @@ def run_single_question(app, question: str):
         "sub_questions": [],
         "retry_count": 0,
         "grading_passed": False,
+        "citations": [],
+        "is_injection": False,
+        "scope_flagged": False,
+        "thread_id": thread_id,
+        "has_uploaded_doc": False,
     }, config=config)
 
     answer = result.get("answer", "")
     contexts = [doc.page_content for doc in result.get("retrieved_docs", [])]
     if not contexts:
         contexts = ["(no context retrieved - question was routed out_of_scope)"]
-    return answer, contexts
+    route_category = result.get("route_category", "")
+    retry_count = int(result.get("retry_count", 0) or 0)
+    return answer, contexts, route_category, retry_count
 
 
-def run_evaluation():
+def _load_completed_ids(csv_path: Path) -> set[int]:
+    if not csv_path.exists():
+        return set()
+    completed: set[int] = set()
+    with csv_path.open("r", encoding="utf-8", newline="") as f:
+        reader = csv.DictReader(f)
+        for row in reader:
+            raw_id = (row.get("id") or "").strip()
+            if raw_id.isdigit():
+                completed.add(int(raw_id))
+    return completed
+
+
+def _append_csv_row(csv_path: Path, row: dict) -> None:
+    csv_path.parent.mkdir(parents=True, exist_ok=True)
+    write_header = not csv_path.exists() or csv_path.stat().st_size == 0
+    with csv_path.open("a", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=CSV_COLUMNS)
+        if write_header:
+            writer.writeheader()
+        writer.writerow({k: row.get(k, "") for k in CSV_COLUMNS})
+
+
+def run_evaluation(limit: int | None = None, resume: bool = False, sleep_seconds: float = 2.0):
+    assert "api.semantic_cache" not in sys.modules, "Semantic cache must stay bypassed during evaluation"
+
+    if not resume and RESULTS_CSV.exists():
+        RESULTS_CSV.unlink()
+
+    completed_ids = _load_completed_ids(RESULTS_CSV) if resume else set()
+    items = list(enumerate(GOLDEN_SET, start=1))
+    if limit is not None:
+        items = items[:limit]
+
+    pending = [(q_id, item) for q_id, item in items if q_id not in completed_ids]
+    total = len(items)
+    logger.info(
+        f"Starting evaluation: {len(pending)} pending / {total} selected "
+        f"(resume={resume}, sleep={sleep_seconds}s, semantic_cache_bypassed=True)"
+    )
+
+    if not pending:
+        logger.info("Nothing to run — all selected question IDs already in CSV.")
+        return
+
     app = build_graph()
-    rows = []
+    llm_logger = logging.getLogger("llm_manager")
 
-    for i, item in enumerate(GOLDEN_SET, start=1):
-        logger.info(f"[{i}/{len(GOLDEN_SET)}] ({item['domain_tag']}) {item['question']}")
-        answer, contexts = run_single_question(app, item["question"])
-        scores = score_question(item["question"], answer, contexts, item["ground_truth"])
+    for idx, (q_id, item) in enumerate(pending, start=1):
+        handler = _ProviderCaptureHandler()
+        llm_logger.addHandler(handler)
+        t0 = time.perf_counter()
 
-        rows.append({
+        row = {
+            "id": q_id,
+            "domain": item["domain_tag"],
             "question": item["question"],
-            "domain_tag": item["domain_tag"],
-            "answer": answer,
-            **scores,
-        })
+            "route_category": "",
+            "retry_count": 0,
+            "faithfulness": "",
+            "answer_relevancy": "",
+            "context_precision": "",
+            "context_recall": "",
+            "latency_seconds": "",
+            "providers_used": "",
+            "error": "",
+        }
 
-    import pandas as pd
-    import os
+        try:
+            answer, contexts, route_category, retry_count = run_single_question(app, item["question"])
+            scores = score_question(item["question"], answer, contexts, item["ground_truth"])
+            elapsed = round(time.perf_counter() - t0, 2)
+            row.update({
+                "route_category": route_category,
+                "retry_count": retry_count,
+                **scores,
+                "latency_seconds": elapsed,
+                "providers_used": ",".join(handler.providers),
+            })
+            logger.info(
+                f"[{idx}/{len(pending)} | id={q_id}/{len(GOLDEN_SET)}] ({item['domain_tag']}) "
+                f"route={route_category} retries={retry_count} "
+                f"F={scores['faithfulness']:.2f} R={scores['answer_relevancy']:.2f} "
+                f"P={scores['context_precision']:.2f} C={scores['context_recall']:.2f} "
+                f"t={elapsed:.2f}s providers={row['providers_used']}"
+            )
+        except Exception as exc:
+            elapsed = round(time.perf_counter() - t0, 2)
+            row["latency_seconds"] = elapsed
+            row["providers_used"] = ",".join(handler.providers)
+            row["error"] = f"{type(exc).__name__}: {exc}"
+            logger.error(
+                f"[{idx}/{len(pending)} | id={q_id}/{len(GOLDEN_SET)}] ERROR ({item['domain_tag']}): {row['error']}"
+            )
+        finally:
+            llm_logger.removeHandler(handler)
 
-    df = pd.DataFrame(rows)
-    os.makedirs("eval", exist_ok=True)
-    df.to_csv(RESULTS_CSV, index=False)
-    logger.info(f"\nFull per-question results saved to {RESULTS_CSV}")
+        _append_csv_row(RESULTS_CSV, row)
 
-    metric_cols = ["faithfulness", "answer_relevancy", "context_precision", "context_recall"]
+        if idx < len(pending) and sleep_seconds > 0:
+            time.sleep(sleep_seconds)
 
-    print("\n=== Overall Averages (all questions) ===")
-    print(df[metric_cols].mean())
+    logger.info(f"\nEvaluation complete. Per-question CSV saved to {RESULTS_CSV}")
 
-    print("\n=== Per-Domain Averages ===")
-    print(df.groupby("domain_tag")[metric_cols].mean())
 
-    return df
+def _parse_args():
+    parser = argparse.ArgumentParser(description="Run custom RAGAS-style evaluation on GOLDEN_SET.")
+    parser.add_argument("--limit", type=int, default=None, help="Run only the first N questions.")
+    parser.add_argument("--resume", action="store_true", help="Skip question IDs already recorded in CSV.")
+    parser.add_argument("--sleep", type=float, default=2.0, help="Seconds to sleep between questions (default: 2).")
+    return parser.parse_args()
 
 
 if __name__ == "__main__":
-    run_evaluation()
+    args = _parse_args()
+    run_evaluation(limit=args.limit, resume=args.resume, sleep_seconds=args.sleep)
