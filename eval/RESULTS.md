@@ -31,11 +31,11 @@
 | `economics` | 5 | 0.800 | 0.800 | 0.800 | 1.000 | 1.000 |
 | `health` | 5 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
 
-> **Note:** `Hit@5`, `MRR`, and `Fact Coverage` come from Run 3; `Citation Validity`, `Has Citation (Rate)` (`valid [Source N]` / non-refusal answers), and `Known gaps` come from a later pipeline-only run (`python -X utf8 -m eval.custom_ragas --no-judge`) after citation normalization and prompt tightening without overwriting the Run 3 LLM-judge tables.
+> **Note:** `Hit@5`, `MRR`, and `Fact Coverage` come from Run 3; `Citation Validity`, `Has Citation (Rate)` (`valid [Source N]` / non-refusal answers), and `Known gaps` come from a single pipeline-only follow-up run of 25 in-scope questions (`python -X utf8 -m eval.custom_ragas --no-judge`) after citation normalization and prompt tightening without overwriting the Run 3 LLM-judge tables.
 
 ### Known gaps
 
-All 25 in-scope answers included at least one valid `[Source N]` citation.
+All 25 in-scope answers in that single 25-question pipeline-only run included at least one valid `[Source N]` citation.
 
 ## Routing Accuracy & Out-of-Scope Handling
 

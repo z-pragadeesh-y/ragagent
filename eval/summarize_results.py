@@ -127,8 +127,8 @@ def main() -> None:
         cit_note = (
             "> **Note:** `Hit@5`, `MRR`, and `Fact Coverage` come from Run 3; `Citation Validity`, "
             "`Has Citation (Rate)` (`valid [Source N]` / non-refusal answers), and `Known gaps` come from a "
-            "later pipeline-only run (`python -X utf8 -m eval.custom_ragas --no-judge`) after citation normalization "
-            "and prompt tightening without overwriting the Run 3 LLM-judge tables."
+            "single pipeline-only follow-up run of 25 in-scope questions (`python -X utf8 -m eval.custom_ragas --no-judge`) "
+            "after citation normalization and prompt tightening without overwriting the Run 3 LLM-judge tables."
         )
     else:
         cit_in_scope = in_scope
@@ -161,7 +161,7 @@ def main() -> None:
 
     uncited = cit_in_scope[~cit_in_scope["has_citation"].apply(_to_bool)]
     if uncited.empty:
-        uncited_line = "All 25 in-scope answers included at least one valid `[Source N]` citation."
+        uncited_line = "All 25 in-scope answers in that single 25-question pipeline-only run included at least one valid `[Source N]` citation."
     else:
         parts = []
         for _, r in uncited.sort_values("id").iterrows():

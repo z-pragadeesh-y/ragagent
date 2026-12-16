@@ -10,8 +10,6 @@ This was built as a learning project to understand how a RAG system evolves from
 
 This project was deployed on Google Cloud Run (with the React UI on Vercel) during development and later taken down to avoid ongoing cloud billing. Everything runs locally or inside Docker in about 10 minutes using the setup steps below.
 
-<!-- TODO: add demo GIF here -->
-
 ## 🗺️ Architecture Diagram
 
 An interactive, explorable architecture diagram is available — zoom, pan, trace request routes, and step through guided views of the pipeline (chat flow, hybrid retrieval, LLM failover).
@@ -266,7 +264,9 @@ Full per-run data and methodology live in [`eval/RESULTS.md`](./eval/RESULTS.md)
 
 | Scope | Count | Hit@5 | MRR | Fact Coverage | Citation Validity | Has Citation Rate |
 |---|---:|---:|---:|---:|---:|---:|
-| In-Scope KB Domains | 25 | 0.960 | 0.900 | 0.933 | 1.000 | 0.880 |
+| In-Scope KB Domains | 25 | 0.960 | 0.900 | 0.933 | 1.000 | 1.000 |
+
+> Note: `Hit@5`, `MRR`, and `Fact Coverage` are from Run 3; `Citation Validity` and `Has Citation Rate` (`25/25` in-scope non-refusal answers) come from a single pipeline-only run of 25 questions (`python -X utf8 -m eval.custom_ragas --no-judge`) after citation normalization and prompt tightening.
 
 ### Security Evaluation (`eval/security_suite.py` — 24 Prompts)
 
@@ -296,7 +296,7 @@ pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-Covers `7` unit/regression tests in [`tests/test_security.py`](./tests/test_security.py): fail-closed input/scope guards, `context_sanitizer` drop & majority fail-closed threshold, regex false-positive regressions, CRAG `MAX_RETRIES=2` retry loop + fallback node order, cross-thread upload cache isolation, `422` oversize input check, and `429` per-IP rate limiting. Automated on push/PR via [`.github/workflows/ci.yml`](./.github/workflows/ci.yml).
+Covers `11` unit/regression tests across [`tests/test_security.py`](./tests/test_security.py) (`7`) and [`tests/test_citations.py`](./tests/test_citations.py) (`4`): fail-closed input/scope guards, `context_sanitizer` drop & majority fail-closed threshold, regex false-positive regressions, CRAG `MAX_RETRIES=2` retry loop + fallback node order, cross-thread upload cache isolation, `422` oversize input check, `429` per-IP rate limiting, plus citation variant normalization, out-of-range stripping, multi-source splitting, and refusal preservation. Automated on push/PR via [`.github/workflows/ci.yml`](./.github/workflows/ci.yml).
 
 ## Known Limitations
 
