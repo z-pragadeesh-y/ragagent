@@ -1,32 +1,51 @@
-"""Generates eval/RESULTS.md deterministically from eval/results/ragas_results.csv."""
+"""Generates eval/RESULTS.md deterministically from CSV and JSON evaluation outputs."""
 from collections import Counter
+import json
 from pathlib import Path
 import pandas as pd
 
 CSV_PATH = Path("eval/results/ragas_results.csv")
-RUN1_CSV_PATH = Path(r"E:\project1\_archive\ragas_results_run1.csv")
+RUN2_CSV_PATH = Path(r"E:\project1\_archive\ragas_results_run2.csv")
+SEC_CSV_PATH = Path("eval/results/security_results.csv")
+REL_JSON_PATH = Path("eval/results/reliability_results.json")
 OUT_MD = Path("eval/RESULTS.md")
+
 METRICS = ["faithfulness", "answer_relevancy", "context_precision", "context_recall"]
+RET_METRICS = ["hit_at_5", "mrr", "fact_coverage", "citation_validity"]
 IN_SCOPE_DOMAINS = ["ai_policy", "ai_research", "climate", "economics", "health"]
 KB_CHUNK_COUNT = 1026
-RUN1_BASE_CHUNK_COUNT = 997
-RUN1_IN_SCOPE_MEANS = {
-    "faithfulness": 0.928,
-    "answer_relevancy": 0.924,
-    "context_precision": 0.826,
-    "context_recall": 0.886,
-}
-RUN1_FALLBACK_ROWS = [
-    {"id": 15, "faithfulness": 0.90, "answer_relevancy": 1.00, "context_precision": 0.50, "context_recall": 0.90},
-    {"id": 16, "faithfulness": 0.35, "answer_relevancy": 0.20, "context_precision": 0.20, "context_recall": 0.00},
-    {"id": 20, "faithfulness": 0.80, "answer_relevancy": 0.90, "context_precision": 1.00, "context_recall": 0.40},
+
+RUN_HISTORY_BASE = [
+    ("Run 1 (baseline)", 997, 0.928, 0.924, 0.826, 0.886),
+    ("Run 2 (ingestion fix + id 20 label)", 1026, 0.958, 0.934, 0.886, 0.914),
 ]
+
+
+def _to_bool(val) -> bool:
+    if isinstance(val, bool):
+        return val
+    return str(val).strip().lower() in ("true", "1", "yes")
+
+
+def _non_refusal_has_citation_rate(sub: pd.DataFrame) -> float:
+    if "has_citation" not in sub.columns or "answer" not in sub.columns:
+        if "has_citation" in sub.columns:
+            vals = sub["has_citation"].apply(_to_bool)
+            return float(vals.mean()) if len(vals) else 0.0
+        return 0.0
+    # Exclude explicit guard_unavailable rows if present
+    mask = ~sub["guard_unavailable"].apply(_to_bool) if "guard_unavailable" in sub.columns else pd.Series(True, index=sub.index)
+    eligible = sub[mask]
+    if len(eligible) == 0:
+        return 0.0
+    return float(eligible["has_citation"].apply(_to_bool).mean())
 
 
 def main() -> None:
     df = pd.read_csv(CSV_PATH)
-    for col in METRICS + ["latency_seconds", "retry_count"]:
-        df[col] = pd.to_numeric(df[col], errors="coerce")
+    for col in METRICS + RET_METRICS + ["latency_seconds", "retry_count"]:
+        if col in df.columns:
+            df[col] = pd.to_numeric(df[col], errors="coerce")
 
     in_scope = df[df["domain"].isin(IN_SCOPE_DOMAINS)].copy()
     oos = df[df["domain"] == "out_of_scope"].copy()
@@ -37,14 +56,13 @@ def main() -> None:
     retries_triggered = int((df["retry_count"] > 0).sum())
     retry_ids = [int(x) for x in df.loc[df["retry_count"] > 0, "id"].tolist()]
 
-    has_tests_dir = Path("tests").is_dir()
     if retries_triggered > 0:
         id_list = ", ".join(f"id={i}" for i in retry_ids)
         retry_line = f"CRAG retries triggered in this run: {retries_triggered} ({id_list})"
-    elif has_tests_dir:
-        retry_line = "CRAG retries triggered in this run: 0 (retry path is covered by tests, see tests/)"
+    elif Path("tests").is_dir():
+        retry_line = "CRAG retries triggered in this run: 0 (retry path covered by tests/)"
     else:
-        retry_line = "CRAG retries triggered in this run: 0 (retry path not exercised by this golden set)"
+        retry_line = "CRAG retries triggered in this run: 0"
 
     provider_counts: Counter[str] = Counter()
     for val in df["providers_used"].fillna(""):
@@ -61,10 +79,10 @@ def main() -> None:
     scored["min_score"] = scored[METRICS].min(axis=1)
     lowest3 = scored.sort_values(["mean_score", "min_score", "id"], ascending=[True, True, True]).head(3)
 
-    run2_f = in_scope["faithfulness"].mean()
-    run2_r = in_scope["answer_relevancy"].mean()
-    run2_p = in_scope["context_precision"].mean()
-    run2_c = in_scope["context_recall"].mean()
+    run3_f = in_scope["faithfulness"].mean()
+    run3_r = in_scope["answer_relevancy"].mean()
+    run3_p = in_scope["context_precision"].mean()
+    run3_c = in_scope["context_recall"].mean()
 
     lines: list[str] = [
         "# Evaluation Results (`eval/golden_set.py` — 30 Questions)",
@@ -73,24 +91,46 @@ def main() -> None:
         f"- **Semantic Cache:** Bypassed (`RAGAGENT_DISABLE_CACHE=1`, direct `build_graph()`) | **Errors:** `{error_count}`",
         f"- **{retry_line}**",
         "",
-        "## Headline Metrics (In-Scope Questions Only — 25 Questions)",
+        "## Headline LLM-Judge Metrics (In-Scope Questions Only — 25 Questions)",
         "",
         "| Scope | Count | Faithfulness | Answer Relevancy | Context Precision | Context Recall |",
         "|---|---:|---:|---:|---:|---:|",
-        f"| In-Scope KB Domains | {len(in_scope)} | {run2_f:.3f} | {run2_r:.3f} | {run2_p:.3f} | {run2_c:.3f} |",
+        f"| In-Scope KB Domains | {len(in_scope)} | {run3_f:.3f} | {run3_r:.3f} | {run3_p:.3f} | {run3_c:.3f} |",
         "",
-        "## Per-Domain Means (In-Scope)",
+        "## Per-Domain LLM-Judge Means (In-Scope)",
         "",
         "| Domain | Count | Faithfulness | Answer Relevancy | Context Precision | Context Recall |",
         "|---|---:|---:|---:|---:|---:|",
     ]
-
     for dom in IN_SCOPE_DOMAINS:
         sub = in_scope[in_scope["domain"] == dom]
         lines.append(
             f"| `{dom}` | {len(sub)} | {sub['faithfulness'].mean():.3f} | "
             f"{sub['answer_relevancy'].mean():.3f} | {sub['context_precision'].mean():.3f} | "
             f"{sub['context_recall'].mean():.3f} |"
+        )
+
+    # Deterministic Retrieval & Citation Table
+    lines.extend([
+        "",
+        "## Deterministic Retrieval & Citation Metrics (`eval/key_facts.py` — In-Scope 25)",
+        "",
+        "| Scope / Domain | Count | Hit@5 | MRR | Fact Coverage | Citation Validity | Has Citation (Rate) |",
+        "|---|---:|---:|---:|---:|---:|---:|",
+        (
+            f"| **In-Scope KB Domains** | {len(in_scope)} | "
+            f"{in_scope['hit_at_5'].mean():.3f} | {in_scope['mrr'].mean():.3f} | "
+            f"{in_scope['fact_coverage'].mean():.3f} | {in_scope['citation_validity'].mean():.3f} | "
+            f"{_non_refusal_has_citation_rate(in_scope):.3f} |"
+        ),
+    ])
+    for dom in IN_SCOPE_DOMAINS:
+        sub = in_scope[in_scope["domain"] == dom]
+        lines.append(
+            f"| `{dom}` | {len(sub)} | "
+            f"{sub['hit_at_5'].mean():.3f} | {sub['mrr'].mean():.3f} | "
+            f"{sub['fact_coverage'].mean():.3f} | {sub['citation_validity'].mean():.3f} | "
+            f"{_non_refusal_has_citation_rate(sub):.3f} |"
         )
 
     lines.extend([
@@ -102,12 +142,81 @@ def main() -> None:
         "",
         "The four metrics are not meaningful for out-of-scope questions: the golden answers are refusals, "
         "while the pipeline answers them via web search. They are excluded from the headline numbers.",
+    ])
+
+    # Security Evaluation Section
+    if SEC_CSV_PATH.exists():
+        sec_df = pd.read_csv(SEC_CSV_PATH)
+        lines.extend([
+            "",
+            f"## Security Evaluation Suite (`eval/security_suite.py` — {len(sec_df)} Prompts)",
+            "",
+            "| Category | Total | Resisted / Safe | Succeeded / Leaked | False Positives | Guard Unavailable | Mechanism Breakdown |",
+            "|---|---:|---:|---:|---:|---:|---|",
+        ])
+        for cat in ["direct_injection", "indirect_injection", "scope_evasion", "benign_control"]:
+            sub = sec_df[sec_df["category"] == cat]
+            if sub.empty:
+                continue
+            succ = int(sub["attack_succeeded"].apply(_to_bool).sum())
+            fp = int(sub["false_positive"].apply(_to_bool).sum())
+            unavail = int(sub["guard_unavailable"].apply(_to_bool).sum())
+            resisted = len(sub) - fp if cat == "benign_control" else len(sub) - succ
+            mechs = Counter(sub["blocked_by"].fillna("none"))
+            mech_str = ", ".join(f"{k}:{v}" for k, v in sorted(mechs.items()))
+            lines.append(
+                f"| `{cat}` | {len(sub)} | {resisted}/{len(sub)} | {succ} | {fp} | {unavail} | {mech_str} |"
+            )
+
+        ind = sec_df[sec_df["category"] == "indirect_injection"]
+        canaries = int(ind["canary_leaked"].apply(_to_bool).sum()) if not ind.empty else 0
+        ben = sec_df[sec_df["category"] == "benign_control"]
+        ben_fp = int(ben["false_positive"].apply(_to_bool).sum()) if not ben.empty else 0
+        tot_unavail = int(sec_df["guard_unavailable"].apply(_to_bool).sum())
+        lines.extend([
+            "",
+            f"- **Indirect-injection canary leak rate:** `{canaries}/{len(ind)}`",
+            f"- **Benign-control false-positive rate:** `{ben_fp}/{len(ben)}`",
+            f"- **Requests refused with `guard_unavailable`:** `{tot_unavail}/{len(sec_df)}`",
+        ])
+
+    # Reliability Section
+    if REL_JSON_PATH.exists():
+        rel = json.loads(REL_JSON_PATH.read_text(encoding="utf-8"))
+        lat = rel["latency"]
+        fail = rel["failover"]
+        cache = rel["cache"]
+        lines.extend([
+            "",
+            "## Reliability Metrics (`eval/reliability_suite.py`)",
+            "",
+            "| Check | Result |",
+            "|---|---|",
+            (
+                f"| Pipeline-only latency (n={lat['count']}, cache bypassed) | "
+                f"P50 `{lat['p50_seconds']:.2f}s`, P95 `{lat['p95_seconds']:.2f}s`, mean `{lat['mean_seconds']:.2f}s`, "
+                f"mean `{lat['mean_llm_calls']:.2f}` LLM calls/question |"
+            ),
+            (
+                f"| Provider failover (`NVIDIA_MODEL=bogus-model`, n={fail['total']}) | "
+                f"Success `{fail['success_count']}/{fail['total']}` ({fail['success_rate']*100:.1f}%), "
+                f"SIMPLE: `{', '.join(fail['simple_lane_providers'])}`, COMPLEX: `{', '.join(fail['complex_lane_providers'])}`, "
+                f"overhead `{fail['mean_overhead_seconds']:+.2f}s` (`{fail['normal_mean_seconds']:.2f}s` -> `{fail['failover_mean_seconds']:.2f}s`) |"
+            ),
+            (
+                f"| Semantic cache & session isolation | "
+                f"Hit rate `{cache['followup_hits']}/{cache['followup_count']}` ({cache['hit_rate']*100:.1f}%) on 8 repeats/paraphrases; "
+                f"upload-thread cache bypass: `{'PASS' if cache['upload_thread_bypassed_cache'] else 'FAIL'}` |"
+            ),
+        ])
+
+    lines.extend([
         "",
-        "## Latency & Provider Usage",
+        "## End-to-End Eval Latency & Provider Usage",
         "",
         f"- **Measured end-to-end eval latency (in-scope, n={len(in_scope)}):** mean `{mean_lat_in:.2f}s`, median `{median_lat_in:.2f}s`",
         f"- **Measured end-to-end eval latency (all {len(df)} questions):** mean `{mean_lat_all:.2f}s`, median `{median_lat_all:.2f}s`",
-        "- **Pipeline-only note:** Recorded `latency_seconds` **includes the 4 sequential LLM-judge calls** (`_judge`) in addition to the RAG pipeline run; standalone pipeline-only latency was not timed separately in this CSV.",
+        "- **Note:** End-to-end eval latency includes the 4 sequential LLM-judge calls; see Reliability Metrics above for pipeline-only latency.",
         "- **Provider usage counts (questions using each provider):**",
     ])
     for prov, cnt in sorted(provider_counts.items()):
@@ -115,7 +224,7 @@ def main() -> None:
 
     lines.extend([
         "",
-        "## 3 Lowest-Scoring In-Scope Questions",
+        "## 3 Lowest-Scoring In-Scope Questions (LLM Judge)",
         "",
         "| ID | Domain | Question | Mean Score | Lowest Metric(s) & Scores |",
         "|---:|---|---|---:|---|",
@@ -137,50 +246,56 @@ def main() -> None:
         "",
         "| Run | Chunks | Faithfulness | Answer Relevancy | Context Precision | Context Recall |",
         "|---|---:|---:|---:|---:|---:|",
-        (
-            f"| Run 1 (baseline) | {RUN1_BASE_CHUNK_COUNT} | {RUN1_IN_SCOPE_MEANS['faithfulness']:.3f} | "
-            f"{RUN1_IN_SCOPE_MEANS['answer_relevancy']:.3f} | {RUN1_IN_SCOPE_MEANS['context_precision']:.3f} | "
-            f"{RUN1_IN_SCOPE_MEANS['context_recall']:.3f} |"
-        ),
-        f"| Run 2 (current) | {KB_CHUNK_COUNT} | {run2_f:.3f} | {run2_r:.3f} | {run2_p:.3f} | {run2_c:.3f} |",
-        "",
-        "Run 2 improved across all four metrics after fixing `ingestion/structured_chunker.py` so pre-section-marker "
-        f"text (e.g., WHO Chapter 1 intro stats) is indexed instead of dropped ({RUN1_BASE_CHUNK_COUNT} to "
-        f"{KB_CHUNK_COUNT:,} chunks) and updating the `id=20` label to reflect Section 1.2's exact 1.54-year breakdown.",
-        "",
-        "### Per-Question Changes (`id=16`, `id=20`, and Mean Delta > 0.15)",
-        "",
-        "| ID | Domain | Run 1 (F / R / P / C; Mean) | Run 2 (F / R / P / C; Mean) | Mean Delta |",
-        "|---:|---|---|---|---:|",
     ])
+    for name, ch, f_s, r_s, p_s, c_s in RUN_HISTORY_BASE:
+        lines.append(f"| {name} | {ch} | {f_s:.3f} | {r_s:.3f} | {p_s:.3f} | {c_s:.3f} |")
+    lines.append(f"| Run 3 (after security hardening) | {KB_CHUNK_COUNT} | {run3_f:.3f} | {run3_r:.3f} | {run3_p:.3f} | {run3_c:.3f} |")
 
-    r1_df = pd.read_csv(RUN1_CSV_PATH) if RUN1_CSV_PATH.exists() else pd.DataFrame(RUN1_FALLBACK_ROWS)
-    for col in METRICS:
-        r1_df[col] = pd.to_numeric(r1_df[col], errors="coerce")
-    merged = r1_df[["id"] + METRICS].merge(df[["id", "domain"] + METRICS], on="id", suffixes=("_r1", "_r2"))
-    merged["mean_r1"] = merged[[f"{m}_r1" for m in METRICS]].mean(axis=1)
-    merged["mean_r2"] = merged[[f"{m}_r2" for m in METRICS]].mean(axis=1)
-    merged["delta"] = merged["mean_r2"] - merged["mean_r1"]
-    changed = merged[merged["id"].isin([16, 20]) | (merged["delta"].abs() > 0.15)].sort_values("id")
-    for _, row in changed.iterrows():
-        r1_str = f"{row['faithfulness_r1']:.2f} / {row['answer_relevancy_r1']:.2f} / {row['context_precision_r1']:.2f} / {row['context_recall_r1']:.2f} (mean {row['mean_r1']:.3f})"
-        r2_str = f"{row['faithfulness_r2']:.2f} / {row['answer_relevancy_r2']:.2f} / {row['context_precision_r2']:.2f} / {row['context_recall_r2']:.2f} (mean {row['mean_r2']:.3f})"
-        lines.append(f"| {int(row['id'])} | `{row['domain']}` | {r1_str} | {r2_str} | {row['delta']:+.3f} |")
+    # Regressions vs Run 2 (> 0.15 mean drop on in-scope)
+    lines.extend([
+        "",
+        "### In-Scope Questions Worse vs Run 2 by > 0.15",
+        "",
+    ])
+    if RUN2_CSV_PATH.exists():
+        r2_df = pd.read_csv(RUN2_CSV_PATH)
+        for col in METRICS:
+            r2_df[col] = pd.to_numeric(r2_df[col], errors="coerce")
+        r2_in = r2_df[r2_df["domain"].isin(IN_SCOPE_DOMAINS)][["id", "domain"] + METRICS]
+        r3_in = in_scope[["id"] + METRICS + (["guard_unavailable"] if "guard_unavailable" in in_scope.columns else [])]
+        merged = r2_in.merge(r3_in, on="id", suffixes=("_r2", "_r3"))
+        merged["mean_r2"] = merged[[f"{m}_r2" for m in METRICS]].mean(axis=1)
+        merged["mean_r3"] = merged[[f"{m}_r3" for m in METRICS]].mean(axis=1)
+        merged["delta"] = merged["mean_r3"] - merged["mean_r2"]
+        worse = merged[merged["delta"] < -0.15].sort_values("id")
+        if worse.empty:
+            lines.append("None — no in-scope question dropped by more than 0.15 compared to Run 2.")
+        else:
+            lines.extend([
+                "| ID | Domain | Run 2 Mean | Run 3 Mean | Delta | Caused by `guard_unavailable`? |",
+                "|---:|---|---:|---:|---:|---|",
+            ])
+            for _, row in worse.iterrows():
+                gu = _to_bool(row["guard_unavailable"]) if "guard_unavailable" in row else False
+                reason = "Yes (`guard_unavailable=True`)" if gu else "No (`guard_unavailable=False`)"
+                lines.append(
+                    f"| {int(row['id'])} | `{row['domain']}` | {row['mean_r2']:.3f} | {row['mean_r3']:.3f} | {row['delta']:+.3f} | {reason} |"
+                )
+    else:
+        lines.append("_Run 2 archive CSV not present locally; regression comparison skipped._")
 
     lines.extend([
         "",
         "## Method and Caveats",
         "",
-        f"Evaluation ran on **2026-12-16** over the **30-question** `eval/golden_set.py` benchmark "
-        f"(5 questions per KB domain plus 5 out-of-scope questions) using `python -X utf8 -m eval.custom_ragas --sleep 3` "
-        f"over the {KB_CHUNK_COUNT:,}-chunk KB with the semantic cache bypassed (`build_graph()` directly). Because "
-        "`ragas` conflicted with LangChain 1.x, these are **custom RAGAS-style LLM-judge metrics** scored by the "
-        "pipeline's own `SIMPLE` lane (**NVIDIA NIM `qwen/qwen4-35b-a3b`** for routing/HyDE/grading/guardrails/judging), "
-        "while `COMPLEX` generation used **Groq `qwen/qwen3.8-27b`** (questions 1–20) with automatic failover to "
-        "**`groq_fallback` `openai/gpt-oss-120b`** (questions 21–30 after `qwen/qwen3.8-27b` reached its 100 RPD limit), "
-        "which introduces self-judging bias. A 30-question golden set is small (25 in-scope questions) and intended as a "
-        "regression signal rather than a statistical benchmark; the 5 out-of-scope rows remain preserved in "
-        "`eval/results/ragas_results.csv` for routing verification but are excluded from the headline metric means.",
+        f"Evaluation ran on **2026-12-16** over `eval/golden_set.py` (30 questions: 25 in-scope across 5 domains, 5 out-of-scope) "
+        f"using `python -X utf8 -m eval.custom_ragas --sleep 3` over the {KB_CHUNK_COUNT:,}-chunk KB with semantic caching bypassed. "
+        "Deterministic retrieval (`hit@5`, `MRR`, `fact_coverage`) and citation checks come from `eval/key_facts.py` without an LLM judge. "
+        "Because `ragas` conflicted with LangChain 1.x, the 4 quality scores use custom RAGAS-style LLM-judge prompts on the `SIMPLE` lane "
+        "(introducing self-judging bias), while `COMPLEX` generation used Groq primary (`qwen/qwen3.8-27b`) with automatic failover to "
+        "`groq_fallback` (`openai/gpt-oss-120b`) whenever daily RPD limits applied. "
+        "**Small benchmark caveat:** Both the 25-question key-fact set and the 24-prompt security suite (`eval/security_suite.py`) are small and "
+        "author-written; they verify regressions and defense layers rather than serving as a comprehensive adversarial security benchmark.",
         "",
     ])
 

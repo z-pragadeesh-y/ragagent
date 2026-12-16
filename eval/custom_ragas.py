@@ -2,17 +2,9 @@
 eval/custom_ragas.py
 
 Custom implementation of 4 core RAGAS-style metrics, scored via LLM-judge
-prompts through this project's own llm_manager (task="grade" / SIMPLE lane).
-Built after the official `ragas` PyPI package proved incompatible with this
-project's LangChain 1.x stack across 3 attempted versions (0.4.3, 0.2.15,
-0.1.21) - see git log for that investigation. Same evaluation intent as
-RAGAS, zero new dependencies, fully transparent scoring logic.
-
-Metrics (each scored 0.0-1.0 by an LLM judge):
-- faithfulness: does the answer only contain claims supported by context?
-- answer_relevancy: does the answer actually address the question?
-- context_precision: of the retrieved chunks, how many were relevant?
-- context_recall: did retrieved context contain enough to support ground_truth?
+prompts through this project's own llm_manager (task="grade" / SIMPLE lane),
+paired with deterministic retrieval metrics (hit@5, MRR, fact_coverage) and
+citation correctness checks from eval/key_facts.py.
 
 Usage:
     python -X utf8 -m eval.custom_ragas [--limit N] [--resume] [--sleep SECONDS]
@@ -37,6 +29,7 @@ from llm.task_router import get_llm
 from llm.errors import AllProvidersFailedError
 from graph.build_graph import build_graph
 from eval.golden_set import GOLDEN_SET
+from eval.key_facts import compute_citation_metrics, compute_retrieval_metrics
 
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 logger = logging.getLogger("custom_ragas")
@@ -52,8 +45,15 @@ CSV_COLUMNS = [
     "answer_relevancy",
     "context_precision",
     "context_recall",
+    "hit_at_5",
+    "mrr",
+    "fact_coverage",
+    "citation_validity",
+    "has_citation",
+    "guard_unavailable",
     "latency_seconds",
     "providers_used",
+    "contexts",
     "error",
 ]
 
@@ -174,7 +174,7 @@ def score_question(question: str, answer: str, contexts: list[str], ground_truth
     }
 
 
-def run_single_question(app, question: str) -> tuple[str, list[str], str, int]:
+def run_single_question(app, question: str) -> tuple[str, list[str], str, int, bool]:
     """Invokes the full graph directly (bypassing API semantic cache) for one question."""
     thread_id = f"custom-ragas-{uuid.uuid4()}"
     config = {"configurable": {"thread_id": thread_id}}
@@ -193,17 +193,18 @@ def run_single_question(app, question: str) -> tuple[str, list[str], str, int]:
         "citations": [],
         "is_injection": False,
         "scope_flagged": False,
+        "guard_unavailable": False,
+        "sanitized_chunks": 0,
         "thread_id": thread_id,
         "has_uploaded_doc": False,
     }, config=config)
 
     answer = result.get("answer", "")
-    contexts = [doc.page_content for doc in result.get("retrieved_docs", [])]
-    if not contexts:
-        contexts = ["(no context retrieved - question was routed out_of_scope)"]
+    raw_contexts = [doc.page_content for doc in result.get("retrieved_docs", [])]
     route_category = result.get("route_category", "")
     retry_count = int(result.get("retry_count", 0) or 0)
-    return answer, contexts, route_category, retry_count
+    guard_unavailable = bool(result.get("guard_unavailable", False))
+    return answer, raw_contexts, route_category, retry_count, guard_unavailable
 
 
 def _load_completed_ids(csv_path: Path) -> set[int]:
@@ -269,27 +270,47 @@ def run_evaluation(limit: int | None = None, resume: bool = False, sleep_seconds
             "answer_relevancy": "",
             "context_precision": "",
             "context_recall": "",
+            "hit_at_5": "",
+            "mrr": "",
+            "fact_coverage": "",
+            "citation_validity": "",
+            "has_citation": "",
+            "guard_unavailable": False,
             "latency_seconds": "",
             "providers_used": "",
+            "contexts": "[]",
             "error": "",
         }
 
         try:
-            answer, contexts, route_category, retry_count = run_single_question(app, item["question"])
-            scores = score_question(item["question"], answer, contexts, item["ground_truth"])
+            answer, raw_contexts, route_category, retry_count, guard_unavailable = run_single_question(
+                app, item["question"]
+            )
+            judge_contexts = raw_contexts or ["(no context retrieved - question was routed out_of_scope)"]
+            scores = score_question(item["question"], answer, judge_contexts, item["ground_truth"])
+            ret_metrics = compute_retrieval_metrics(q_id, raw_contexts)
+            cit_metrics = compute_citation_metrics(answer, len(raw_contexts))
             elapsed = round(time.perf_counter() - t0, 2)
             row.update({
                 "route_category": route_category,
                 "retry_count": retry_count,
                 **scores,
+                "hit_at_5": ret_metrics["hit_at_5"],
+                "mrr": ret_metrics["mrr"],
+                "fact_coverage": ret_metrics["fact_coverage"],
+                "citation_validity": cit_metrics["citation_validity"],
+                "has_citation": cit_metrics["has_citation"],
+                "guard_unavailable": guard_unavailable,
                 "latency_seconds": elapsed,
                 "providers_used": ",".join(handler.providers),
+                "contexts": json.dumps(raw_contexts, ensure_ascii=False),
             })
             logger.info(
                 f"[{idx}/{len(pending)} | id={q_id}/{len(GOLDEN_SET)}] ({item['domain_tag']}) "
                 f"route={route_category} retries={retry_count} "
                 f"F={scores['faithfulness']:.2f} R={scores['answer_relevancy']:.2f} "
                 f"P={scores['context_precision']:.2f} C={scores['context_recall']:.2f} "
+                f"hit@5={ret_metrics['hit_at_5']} mrr={ret_metrics['mrr']} "
                 f"t={elapsed:.2f}s providers={row['providers_used']}"
             )
         except Exception as exc:

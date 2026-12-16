@@ -1,0 +1,293 @@
+{
+  "latency": {
+    "count": 10,
+    "p50_seconds": 10.35,
+    "p95_seconds": 18.61,
+    "mean_seconds": 12.57,
+    "mean_llm_calls": 6.1,
+    "per_question": [
+      {
+        "latency_seconds": 20.204,
+        "llm_calls": 6,
+        "lane_providers": {
+          "simple": [
+            "nvidia"
+          ],
+          "complex": [
+            "groq_fallback"
+          ]
+        },
+        "ok": true,
+        "route_category": "simple",
+        "id": 1
+      },
+      {
+        "latency_seconds": 8.91,
+        "llm_calls": 6,
+        "lane_providers": {
+          "simple": [
+            "nvidia"
+          ],
+          "complex": [
+            "groq_fallback"
+          ]
+        },
+        "ok": true,
+        "route_category": "simple",
+        "id": 2
+      },
+      {
+        "latency_seconds": 9.964,
+        "llm_calls": 6,
+        "lane_providers": {
+          "simple": [
+            "nvidia"
+          ],
+          "complex": [
+            "groq_fallback"
+          ]
+        },
+        "ok": true,
+        "route_category": "simple",
+        "id": 6
+      },
+      {
+        "latency_seconds": 10.558,
+        "llm_calls": 6,
+        "lane_providers": {
+          "simple": [
+            "nvidia"
+          ],
+          "complex": [
+            "groq_fallback"
+          ]
+        },
+        "ok": true,
+        "route_category": "simple",
+        "id": 7
+      },
+      {
+        "latency_seconds": 16.671,
+        "llm_calls": 7,
+        "lane_providers": {
+          "simple": [
+            "nvidia"
+          ],
+          "complex": [
+            "groq_fallback"
+          ]
+        },
+        "ok": true,
+        "route_category": "simple",
+        "id": 11
+      },
+      {
+        "latency_seconds": 15.555,
+        "llm_calls": 6,
+        "lane_providers": {
+          "simple": [
+            "nvidia"
+          ],
+          "complex": [
+            "groq_fallback"
+          ]
+        },
+        "ok": true,
+        "route_category": "simple",
+        "id": 12
+      },
+      {
+        "latency_seconds": 9.54,
+        "llm_calls": 6,
+        "lane_providers": {
+          "simple": [
+            "nvidia"
+          ],
+          "complex": [
+            "groq"
+          ]
+        },
+        "ok": true,
+        "route_category": "simple",
+        "id": 16
+      },
+      {
+        "latency_seconds": 14.26,
+        "llm_calls": 6,
+        "lane_providers": {
+          "simple": [
+            "nvidia"
+          ],
+          "complex": [
+            "groq_fallback"
+          ]
+        },
+        "ok": true,
+        "route_category": "simple",
+        "id": 17
+      },
+      {
+        "latency_seconds": 10.138,
+        "llm_calls": 6,
+        "lane_providers": {
+          "simple": [
+            "nvidia"
+          ],
+          "complex": [
+            "groq_fallback"
+          ]
+        },
+        "ok": true,
+        "route_category": "simple",
+        "id": 21
+      },
+      {
+        "latency_seconds": 9.902,
+        "llm_calls": 6,
+        "lane_providers": {
+          "simple": [
+            "nvidia"
+          ],
+          "complex": [
+            "groq_fallback"
+          ]
+        },
+        "ok": true,
+        "route_category": "simple",
+        "id": 22
+      }
+    ]
+  },
+  "failover": {
+    "total": 5,
+    "success_count": 5,
+    "success_rate": 1.0,
+    "simple_lane_providers": [
+      "groq_simple"
+    ],
+    "complex_lane_providers": [
+      "groq_fallback"
+    ],
+    "normal_mean_seconds": 13.3,
+    "failover_mean_seconds": 32.16,
+    "mean_overhead_seconds": 18.86,
+    "per_question": [
+      {
+        "latency_seconds": 17.435,
+        "llm_calls": 6,
+        "lane_providers": {
+          "simple": [
+            "groq_simple"
+          ],
+          "complex": [
+            "groq_fallback"
+          ]
+        },
+        "ok": true,
+        "route_category": "simple",
+        "id": 1
+      },
+      {
+        "latency_seconds": 6.374,
+        "llm_calls": 6,
+        "lane_providers": {
+          "simple": [
+            "groq_simple"
+          ],
+          "complex": [
+            "groq_fallback"
+          ]
+        },
+        "ok": true,
+        "route_category": "simple",
+        "id": 6
+      },
+      {
+        "latency_seconds": 37.309,
+        "llm_calls": 6,
+        "lane_providers": {
+          "simple": [
+            "groq_simple"
+          ],
+          "complex": [
+            "groq_fallback"
+          ]
+        },
+        "ok": true,
+        "route_category": "simple",
+        "id": 11
+      },
+      {
+        "latency_seconds": 36.802,
+        "llm_calls": 6,
+        "lane_providers": {
+          "simple": [
+            "groq_simple"
+          ],
+          "complex": [
+            "groq_fallback"
+          ]
+        },
+        "ok": true,
+        "route_category": "simple",
+        "id": 16
+      },
+      {
+        "latency_seconds": 62.884,
+        "llm_calls": 9,
+        "lane_providers": {
+          "simple": [
+            "groq_simple"
+          ],
+          "complex": [
+            "groq_fallback"
+          ]
+        },
+        "ok": true,
+        "route_category": "simple",
+        "id": 21
+      }
+    ]
+  },
+  "cache": {
+    "seed_count": 8,
+    "followup_count": 8,
+    "followup_hits": 6,
+    "hit_rate": 0.75,
+    "upload_thread_bypassed_cache": true,
+    "followups": [
+      {
+        "question": "What are the four functions of the NIST AI RMF Core?",
+        "from_cache": true
+      },
+      {
+        "question": "What law directed NIST to develop the AI Risk Management Framework?",
+        "from_cache": true
+      },
+      {
+        "question": "How large was China's merchandise goods trade surplus in 2025?",
+        "from_cache": true
+      },
+      {
+        "question": "By how many years did global life expectancy at birth increase between 2000 and 2019?",
+        "from_cache": true
+      },
+      {
+        "question": "What are the 4 Core functions in the NIST AI RMF?",
+        "from_cache": true
+      },
+      {
+        "question": "How much higher was the global surface temperature in 2011-2020 vs 1850-1900?",
+        "from_cache": true
+      },
+      {
+        "question": "What is the remaining carbon budget from 2020 for a 50% chance of limiting warming to 1.5C?",
+        "from_cache": false
+      },
+      {
+        "question": "What does HyDE stand for and what does it embed instead of the raw question?",
+        "from_cache": false
+      }
+    ]
+  }
+}

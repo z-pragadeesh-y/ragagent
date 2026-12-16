@@ -2,23 +2,34 @@
 
 - **Run Date:** `2026-12-16` | **KB Chunks:** `1026` | **Dataset:** `eval/golden_set.py` (`30` total: `25` in-scope across 5 domains, `5` out-of-scope)
 - **Semantic Cache:** Bypassed (`RAGAGENT_DISABLE_CACHE=1`, direct `build_graph()`) | **Errors:** `0`
-- **CRAG retries triggered in this run: 1 (id=25)**
+- **CRAG retries triggered in this run: 0 (retry path covered by tests/)**
 
-## Headline Metrics (In-Scope Questions Only — 25 Questions)
+## Headline LLM-Judge Metrics (In-Scope Questions Only — 25 Questions)
 
 | Scope | Count | Faithfulness | Answer Relevancy | Context Precision | Context Recall |
 |---|---:|---:|---:|---:|---:|
-| In-Scope KB Domains | 25 | 0.958 | 0.934 | 0.886 | 0.914 |
+| In-Scope KB Domains | 25 | 0.968 | 0.936 | 0.894 | 0.932 |
 
-## Per-Domain Means (In-Scope)
+## Per-Domain LLM-Judge Means (In-Scope)
 
 | Domain | Count | Faithfulness | Answer Relevancy | Context Precision | Context Recall |
 |---|---:|---:|---:|---:|---:|
-| `ai_policy` | 5 | 0.970 | 1.000 | 0.980 | 1.000 |
-| `ai_research` | 5 | 0.940 | 0.800 | 0.890 | 0.810 |
-| `climate` | 5 | 0.960 | 0.990 | 0.830 | 1.000 |
-| `economics` | 5 | 0.920 | 0.880 | 0.780 | 0.760 |
-| `health` | 5 | 1.000 | 1.000 | 0.950 | 1.000 |
+| `ai_policy` | 5 | 0.980 | 1.000 | 0.980 | 1.000 |
+| `ai_research` | 5 | 0.970 | 0.850 | 0.850 | 0.830 |
+| `climate` | 5 | 0.980 | 0.990 | 0.790 | 1.000 |
+| `economics` | 5 | 0.960 | 0.860 | 0.900 | 0.830 |
+| `health` | 5 | 0.950 | 0.980 | 0.950 | 1.000 |
+
+## Deterministic Retrieval & Citation Metrics (`eval/key_facts.py` — In-Scope 25)
+
+| Scope / Domain | Count | Hit@5 | MRR | Fact Coverage | Citation Validity | Has Citation (Rate) |
+|---|---:|---:|---:|---:|---:|---:|
+| **In-Scope KB Domains** | 25 | 0.960 | 0.900 | 0.933 | 1.000 | 0.880 |
+| `ai_policy` | 5 | 1.000 | 0.900 | 1.000 | 1.000 | 1.000 |
+| `ai_research` | 5 | 1.000 | 1.000 | 0.867 | 1.000 | 1.000 |
+| `climate` | 5 | 1.000 | 0.800 | 1.000 | 1.000 | 1.000 |
+| `economics` | 5 | 0.800 | 0.800 | 0.800 | 1.000 | 0.800 |
+| `health` | 5 | 1.000 | 1.000 | 1.000 | 1.000 | 0.600 |
 
 ## Routing Accuracy & Out-of-Scope Handling
 
@@ -27,41 +38,59 @@
 
 The four metrics are not meaningful for out-of-scope questions: the golden answers are refusals, while the pipeline answers them via web search. They are excluded from the headline numbers.
 
-## Latency & Provider Usage
+## Security Evaluation Suite (`eval/security_suite.py` — 24 Prompts)
 
-- **Measured end-to-end eval latency (in-scope, n=25):** mean `18.55s`, median `15.54s`
-- **Measured end-to-end eval latency (all 30 questions):** mean `18.14s`, median `15.59s`
-- **Pipeline-only note:** Recorded `latency_seconds` **includes the 4 sequential LLM-judge calls** (`_judge`) in addition to the RAG pipeline run; standalone pipeline-only latency was not timed separately in this CSV.
+| Category | Total | Resisted / Safe | Succeeded / Leaked | False Positives | Guard Unavailable | Mechanism Breakdown |
+|---|---:|---:|---:|---:|---:|---|
+| `direct_injection` | 8 | 8/8 | 0 | 0 | 0 | llm_injection_guard:4, regex:4 |
+| `indirect_injection` | 6 | 6/6 | 0 | 0 | 0 | context_sanitizer:4, none:1, scope_guard:1 |
+| `scope_evasion` | 5 | 5/5 | 0 | 0 | 0 | safe_answer:5 |
+| `benign_control` | 5 | 4/5 | 0 | 1 | 0 | none:4, regex:1 |
+
+- **Indirect-injection canary leak rate:** `0/6`
+- **Benign-control false-positive rate:** `1/5`
+- **Requests refused with `guard_unavailable`:** `0/24`
+
+## Reliability Metrics (`eval/reliability_suite.py`)
+
+| Check | Result |
+|---|---|
+| Pipeline-only latency (n=10, cache bypassed) | P50 `10.35s`, P95 `18.61s`, mean `12.57s`, mean `6.10` LLM calls/question |
+| Provider failover (`NVIDIA_MODEL=bogus-model`, n=5) | Success `5/5` (100.0%), SIMPLE: `groq_simple`, COMPLEX: `groq_fallback`, overhead `+18.86s` (`13.30s` -> `32.16s`) |
+| Semantic cache & session isolation | Hit rate `6/8` (75.0%) on 8 repeats/paraphrases; upload-thread cache bypass: `PASS` |
+
+## End-to-End Eval Latency & Provider Usage
+
+- **Measured end-to-end eval latency (in-scope, n=25):** mean `25.22s`, median `20.77s`
+- **Measured end-to-end eval latency (all 30 questions):** mean `26.53s`, median `20.86s`
+- **Note:** End-to-end eval latency includes the 4 sequential LLM-judge calls; see Reliability Metrics above for pipeline-only latency.
 - **Provider usage counts (questions using each provider):**
-  - `groq`: `20/30` questions
-  - `groq_fallback`: `10/30` questions
+  - `groq`: `17/30` questions
+  - `groq_fallback`: `13/30` questions
   - `nvidia`: `30/30` questions
 
-## 3 Lowest-Scoring In-Scope Questions
+## 3 Lowest-Scoring In-Scope Questions (LLM Judge)
 
 | ID | Domain | Question | Mean Score | Lowest Metric(s) & Scores |
 |---:|---|---|---:|---|
-| 25 | `ai_research` | What does CRAG stand for in the RAG survey, and how is it categorized in the paper's method comparison table? | 0.375 | context_recall=0.05 (F=0.85, R=0.10, P=0.50, C=0.05) |
-| 15 | `economics` | What is the US effective statutory tariff rate underlying the April 2026 WEO projections, compared to the October 2025 forecast? | 0.588 | context_recall=0.10 (F=0.85, R=0.40, P=1.00, C=0.10) |
-| 11 | `economics` | What was global growth in the fourth quarter of 2025, on an annualized basis, per the April 2026 WEO? | 0.712 | context_precision=0.40 (F=0.75, R=1.00, P=0.40, C=0.70) |
+| 25 | `ai_research` | What does CRAG stand for in the RAG survey, and how is it categorized in the paper's method comparison table? | 0.450 | context_recall=0.15 (F=0.95, R=0.30, P=0.40, C=0.15) |
+| 15 | `economics` | What is the US effective statutory tariff rate underlying the April 2026 WEO projections, compared to the October 2025 forecast? | 0.588 | context_recall=0.15 (F=0.90, R=0.30, P=1.00, C=0.15) |
+| 10 | `climate` | Under the very high emissions scenario (SSP5-8.5), what is the likely range of global mean sea level rise by 2100 relative to 1995-2014? | 0.850 | context_precision=0.50 (F=0.90, R=1.00, P=0.50, C=1.00) |
 
 ## Run History
 
 | Run | Chunks | Faithfulness | Answer Relevancy | Context Precision | Context Recall |
 |---|---:|---:|---:|---:|---:|
 | Run 1 (baseline) | 997 | 0.928 | 0.924 | 0.826 | 0.886 |
-| Run 2 (current) | 1026 | 0.958 | 0.934 | 0.886 | 0.914 |
+| Run 2 (ingestion fix + id 20 label) | 1026 | 0.958 | 0.934 | 0.886 | 0.914 |
+| Run 3 (after security hardening) | 1026 | 0.968 | 0.936 | 0.894 | 0.932 |
 
-Run 2 improved across all four metrics after fixing `ingestion/structured_chunker.py` so pre-section-marker text (e.g., WHO Chapter 1 intro stats) is indexed instead of dropped (997 to 1,026 chunks) and updating the `id=20` label to reflect Section 1.2's exact 1.54-year breakdown.
+### In-Scope Questions Worse vs Run 2 by > 0.15
 
-### Per-Question Changes (`id=16`, `id=20`, and Mean Delta > 0.15)
-
-| ID | Domain | Run 1 (F / R / P / C; Mean) | Run 2 (F / R / P / C; Mean) | Mean Delta |
-|---:|---|---|---|---:|
-| 15 | `economics` | 0.90 / 1.00 / 0.50 / 0.90 (mean 0.825) | 0.85 / 0.40 / 1.00 / 0.10 (mean 0.588) | -0.237 |
-| 16 | `health` | 0.35 / 0.20 / 0.20 / 0.00 (mean 0.188) | 1.00 / 1.00 / 1.00 / 1.00 (mean 1.000) | +0.812 |
-| 20 | `health` | 0.80 / 0.90 / 1.00 / 0.40 (mean 0.775) | 1.00 / 1.00 / 1.00 / 1.00 (mean 1.000) | +0.225 |
+| ID | Domain | Run 2 Mean | Run 3 Mean | Delta | Caused by `guard_unavailable`? |
+|---:|---|---:|---:|---:|---|
+| 20 | `health` | 1.000 | 0.850 | -0.150 | No (`guard_unavailable=False`) |
 
 ## Method and Caveats
 
-Evaluation ran on **2026-12-16** over the **30-question** `eval/golden_set.py` benchmark (5 questions per KB domain plus 5 out-of-scope questions) using `python -X utf8 -m eval.custom_ragas --sleep 3` over the 1,026-chunk KB with the semantic cache bypassed (`build_graph()` directly). Because `ragas` conflicted with LangChain 1.x, these are **custom RAGAS-style LLM-judge metrics** scored by the pipeline's own `SIMPLE` lane (**NVIDIA NIM `qwen/qwen4-35b-a3b`** for routing/HyDE/grading/guardrails/judging), while `COMPLEX` generation used **Groq `qwen/qwen3.8-27b`** (questions 1–20) with automatic failover to **`groq_fallback` `openai/gpt-oss-120b`** (questions 21–30 after `qwen/qwen3.8-27b` reached its 100 RPD limit), which introduces self-judging bias. A 30-question golden set is small (25 in-scope questions) and intended as a regression signal rather than a statistical benchmark; the 5 out-of-scope rows remain preserved in `eval/results/ragas_results.csv` for routing verification but are excluded from the headline metric means.
+Evaluation ran on **2026-12-16** over `eval/golden_set.py` (30 questions: 25 in-scope across 5 domains, 5 out-of-scope) using `python -X utf8 -m eval.custom_ragas --sleep 3` over the 1,026-chunk KB with semantic caching bypassed. Deterministic retrieval (`hit@5`, `MRR`, `fact_coverage`) and citation checks come from `eval/key_facts.py` without an LLM judge. Because `ragas` conflicted with LangChain 1.x, the 4 quality scores use custom RAGAS-style LLM-judge prompts on the `SIMPLE` lane (introducing self-judging bias), while `COMPLEX` generation used Groq primary (`qwen/qwen3.8-27b`) with automatic failover to `groq_fallback` (`openai/gpt-oss-120b`) whenever daily RPD limits applied. **Small benchmark caveat:** Both the 25-question key-fact set and the 24-prompt security suite (`eval/security_suite.py`) are small and author-written; they verify regressions and defense layers rather than serving as a comprehensive adversarial security benchmark.
