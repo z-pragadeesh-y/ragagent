@@ -27,5 +27,7 @@ class RAGState(TypedDict):
     citations: List[dict]
     is_injection: bool
     scope_flagged: bool
+    guard_unavailable: bool
+    sanitized_chunks: int
     thread_id: str
     has_uploaded_doc: bool

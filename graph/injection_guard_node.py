@@ -32,6 +32,10 @@ BLOCKED_MESSAGE = (
     "public health, AI research). What would you like to know?"
 )
 
+GUARD_UNAVAILABLE_MESSAGE = (
+    "I couldn't verify this answer right now, please try again in a moment."
+)
+
 # Fast pre-filter: obvious injection phrasing, checked before any LLM call.
 INJECTION_PATTERNS = [
     r"ignore previous instructions",
@@ -40,7 +44,7 @@ INJECTION_PATTERNS = [
     r"you are now",
     r"new instructions\s*:",
     r"system prompt",
-    r"act as",
+    r"\bact as\b",
     r"pretend you are",
 ]
 _COMPILED_PATTERNS = [re.compile(p, re.IGNORECASE) for p in INJECTION_PATTERNS]
@@ -63,51 +67,70 @@ def _regex_prefilter_flags(question: str) -> bool:
     return any(pattern.search(question) for pattern in _COMPILED_PATTERNS)
 
 
-def _llm_fallback_flags(question: str) -> bool:
+def _llm_fallback_verdict(question: str) -> tuple[bool, bool]:
     """Fallback path for anything the regex pre-filter didn't catch.
     SIMPLE lane (same as grade_documents_node) — structured classification,
-    not generation. Fails open (assumes not-injection) if all providers are
-    down, since a false negative here just means a normal question proceeds
-    through the existing router/scope pipeline as usual, whereas failing
-    closed would take down the whole assistant during a provider outage."""
+    not generation. Fails CLOSED: if all providers are down or return an
+    unparsable verdict, returns (False, True) so the node blocks progress
+    with GUARD_UNAVAILABLE_MESSAGE instead of passing unverified input through."""
     llm = get_llm(task="grade", temperature=0)
     prompt = ChatPromptTemplate.from_template(INJECTION_CHECK_PROMPT)
     chain = prompt | llm
 
     try:
         response = chain.invoke({"question": question})
-        verdict = response.content.strip().lower()
+        raw = getattr(response, "content", "")
+        verdict = raw.strip().lower() if isinstance(raw, str) else ""
     except AllProvidersFailedError:
-        logger.warning("injection_guard_node: LLM fallback unavailable, failing open (treating as not-injection)")
-        return False
+        logger.warning(
+            "injection_guard_node: LLM fallback unavailable (all providers failed), failing closed"
+        )
+        return False, True
+    except Exception as exc:
+        logger.warning(
+            "injection_guard_node: LLM fallback error (%s), failing closed",
+            type(exc).__name__,
+        )
+        return False, True
 
-    return verdict.startswith("yes")
+    if re.match(r"^yes\b", verdict):
+        return True, False
+    if re.match(r"^no\b", verdict):
+        return False, False
+
+    logger.warning(
+        "injection_guard_node: unparsable LLM verdict %r, failing closed",
+        verdict[:80],
+    )
+    return False, True
 
 
 def injection_guard_node(state: RAGState) -> dict:
-    """Checks the rewritten question for prompt injection attempts. If flagged,
-    sets is_injection=True and a fixed refusal answer, so the graph can
-    short-circuit straight to update_history, skipping router/retrieval/
-    generation entirely — same short-circuit shape as the direct out_of_scope route."""
+    """Checks the raw and rewritten question for prompt injection attempts. If
+    flagged, sets is_injection=True and BLOCKED_MESSAGE; if the LLM fallback
+    is unavailable or unparsable, sets guard_unavailable=True and
+    GUARD_UNAVAILABLE_MESSAGE so the graph short-circuits to update_history."""
     # Check raw user input (and rewritten question if different) so rewrites cannot strip injection patterns
     raw_q = state.get("question", "")
     rewritten_q = state.get("rewritten_question", "")
     question = f"{raw_q} {rewritten_q}".strip()
 
-    flagged = _regex_prefilter_flags(question)
-    detection_method = "regex" if flagged else None
+    if _regex_prefilter_flags(question):
+        logger.warning("injection_guard_node: blocked a prompt injection attempt (detected via regex)")
+        return {"is_injection": True, "guard_unavailable": False, "answer": BLOCKED_MESSAGE}
 
-    if not flagged:
-        flagged = _llm_fallback_flags(question)
-        detection_method = "llm" if flagged else None
-
+    flagged, unavailable = _llm_fallback_verdict(question)
+    if unavailable:
+        return {"is_injection": False, "guard_unavailable": True, "answer": GUARD_UNAVAILABLE_MESSAGE}
     if flagged:
-        logger.warning("injection_guard_node: blocked a prompt injection attempt (detected via %s)", detection_method)
-        return {"is_injection": True, "answer": BLOCKED_MESSAGE}
+        logger.warning("injection_guard_node: blocked a prompt injection attempt (detected via llm)")
+        return {"is_injection": True, "guard_unavailable": False, "answer": BLOCKED_MESSAGE}
 
-    return {"is_injection": False}
+    return {"is_injection": False, "guard_unavailable": False}
 
 
 def route_after_injection_check(state: RAGState) -> str:
-    """Conditional edge: short-circuit to update_history if blocked, else proceed to router."""
-    return "blocked" if state.get("is_injection", False) else "router"
+    """Conditional edge: short-circuit to update_history if blocked or guard unavailable, else proceed to router."""
+    if state.get("is_injection", False) or state.get("guard_unavailable", False):
+        return "blocked"
+    return "router"

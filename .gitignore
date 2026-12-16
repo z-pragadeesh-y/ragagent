@@ -13,3 +13,5 @@ requirements_full_backup.txt
 data/uploaded_markdown/
 
 .agents/
+
+.pytest_cache/

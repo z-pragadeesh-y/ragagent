@@ -161,6 +161,7 @@ cp .env.example .env
 | `LLM_LOG_TO_FILE` | `true`/`false` ? enables logging to a file |
 | `LLM_LOG_FILE_PATH` | Log file path |
 | `CORS_ORIGINS` | Comma-separated allowed frontend origins (default: `http://localhost:5173,http://127.0.0.1:5173`) |
+| `RATE_LIMIT_PER_MIN` | Per-IP sliding-window request limit/minute on `/chat`, `/chat/stream`, and `/upload` returning HTTP `429` (default: `30`; questions are capped at `2000` characters, returning HTTP `422`) |
 
 ### 3. Build the vector store
 

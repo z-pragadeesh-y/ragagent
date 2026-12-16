@@ -22,9 +22,12 @@ feedback.sqlite*
 .chroma_sessions/
 data/uploaded_markdown/
 
-# --- Docs, evals & non-runtime files (data/raw/*.md and .chroma/ MUST stay included) ---
+# --- Docs, evals, tests & non-runtime files (data/raw/*.md and .chroma/ MUST stay included) ---
 docs/
 eval/
+tests/
+.pytest_cache/
+requirements-dev.txt
 README.md
 LICENSE
 RAG_Project_Roadmap_v2_updated.docx

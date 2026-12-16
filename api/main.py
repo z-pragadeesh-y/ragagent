@@ -90,22 +90,25 @@ events - they send a single "cache_hit" event instead of faking a node
 sequence.
 """
 import asyncio
+from collections import deque
 import json
 import os
 import queue
 import tempfile
 import threading
+import time
 import uuid
 from pathlib import Path
 from typing import Optional
 
-from fastapi import FastAPI, UploadFile, File, Form, HTTPException
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Depends, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from starlette.concurrency import run_in_threadpool
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 from graph.build_graph import build_graph
+from graph.injection_guard_node import GUARD_UNAVAILABLE_MESSAGE
 from graph.nodes import ALL_PROVIDERS_DOWN_MESSAGE
 from graph.web_search_node import KB_ONLY_FALLBACK_MESSAGE, NO_WEB_RESULTS_MESSAGE
 from llm.errors import ProviderConfigError, AllProvidersFailedError
@@ -143,6 +146,11 @@ cache = get_cache()
 
 ALLOWED_UPLOAD_EXTENSIONS = {".pdf", ".txt", ".md"}
 MAX_UPLOAD_BYTES = 15 * 1024 * 1024  # 15 MB - generous for text/policy-doc-sized PDFs
+MAX_QUESTION_CHARS = 2000
+RATE_LIMIT_PER_MIN = int(os.getenv("RATE_LIMIT_PER_MIN", "30"))
+
+_rate_limit_buckets: dict[str, deque[float]] = {}
+_rate_limit_lock = threading.Lock()
 
 # In-memory upload status table: thread_id -> {"status": ..., "filename": ...,
 # "chunks_stored": ..., "error": ...}. Assumes a single-process /
@@ -151,27 +159,61 @@ _upload_status: dict = {}
 _upload_status_lock = threading.Lock()
 
 
+def _enforce_rate_limit(request: Request) -> None:
+    """Simple sliding-window in-memory per-IP rate limiter (requests per 60s)."""
+    limit = int(os.getenv("RATE_LIMIT_PER_MIN", RATE_LIMIT_PER_MIN))
+    if limit <= 0:
+        return
+    forwarded = request.headers.get("x-forwarded-for", "")
+    client_ip = (
+        forwarded.split(",")[0].strip()
+        if forwarded
+        else (request.client.host if request.client else "unknown")
+    )
+    now = time.time()
+    cutoff = now - 60.0
+    with _rate_limit_lock:
+        bucket = _rate_limit_buckets.setdefault(client_ip, deque())
+        while bucket and bucket[0] <= cutoff:
+            bucket.popleft()
+        if len(bucket) >= limit:
+            raise HTTPException(
+                status_code=429,
+                detail=f"Rate limit exceeded (max {limit} requests per minute). Please try again shortly.",
+            )
+        bucket.append(now)
+
+
 class ChatRequest(BaseModel):
     question: str
     thread_id: Optional[str] = None
 
+    @field_validator("question")
+    @classmethod
+    def validate_question_length(cls, v: str) -> str:
+        if len(v) > MAX_QUESTION_CHARS:
+            raise ValueError(f"Question exceeds maximum length of {MAX_QUESTION_CHARS} characters.")
+        return v
 
-# Priority 4 bug fix: these are all TRANSIENT failure fallbacks (an LLM
-# provider outage, or - as actually happened during Priority 4 testing - a
-# local DNS resolution failure making Tavily unreachable), never a genuine,
-# stable answer to the question. Caching one of these means every future
-# ask of a similar question serves the SAME transient failure forever, even
-# long after the underlying provider/network issue has resolved itself.
-# Both cache.set() call sites below check this before caching.
+
+# Transient failure fallbacks and fail-closed security responses must never be
+# reused across questions or threads via the semantic cache.
 _UNCACHEABLE_ANSWERS = {
     ALL_PROVIDERS_DOWN_MESSAGE,
     KB_ONLY_FALLBACK_MESSAGE,
     NO_WEB_RESULTS_MESSAGE,
+    GUARD_UNAVAILABLE_MESSAGE,
 }
 
 
-def _is_cacheable(answer: str) -> bool:
-    return answer not in _UNCACHEABLE_ANSWERS
+def _is_cacheable(result: dict, used_session_upload: bool = False) -> bool:
+    if used_session_upload or result.get("has_uploaded_doc", False):
+        return False
+    if result.get("guard_unavailable", False):
+        return False
+    if int(result.get("sanitized_chunks", 0) or 0) > 0:
+        return False
+    return result.get("answer", "") not in _UNCACHEABLE_ANSWERS
 
 
 # Maps internal exception types to a clean, user-safe message. Never expose
@@ -219,18 +261,15 @@ def _serialize_node_update(node_name: str, node_output: dict) -> dict:
         return {
             "doc_count": len(docs),
             "sources": sorted({d.metadata.get("source", "unknown") for d in docs}),
+            "sanitized_chunks": int(node_output.get("sanitized_chunks", 0) or 0),
         }
     if node_name == "out_of_scope":
-        # Priority 4: this node now runs a real Tavily web search - surface
-        # the same doc_count/sources shape as retrieve, so the Inspector can
-        # show "(3 web results)" instead of nothing. An empty docs list here
-        # means the fixed-refusal fallback fired (no API key / search failed
-        # / zero results), which the frontend can render distinctly.
         docs = node_output.get("retrieved_docs", [])
         return {
             "doc_count": len(docs),
             "sources": [d.metadata.get("source", "unknown") for d in docs],
             "used_web_search": len(docs) > 0,
+            "sanitized_chunks": int(node_output.get("sanitized_chunks", 0) or 0),
         }
     if node_name == "check_relevance":
         return {"is_relevant": node_output.get("is_relevant", False)}
@@ -247,11 +286,17 @@ def _serialize_node_update(node_name: str, node_output: dict) -> dict:
             "sub_questions": node_output.get("sub_questions", []),
         }
     if node_name == "injection_guard":
-        return {"is_injection": node_output.get("is_injection", False)}
+        return {
+            "is_injection": node_output.get("is_injection", False),
+            "guard_unavailable": node_output.get("guard_unavailable", False),
+        }
     if node_name == "citation":
         return {"citation_count": len(node_output.get("citations", []))}
     if node_name == "scope_guard":
-        return {"scope_flagged": node_output.get("scope_flagged", False)}
+        return {
+            "scope_flagged": node_output.get("scope_flagged", False),
+            "guard_unavailable": node_output.get("guard_unavailable", False),
+        }
     return {}
 
 
@@ -279,6 +324,8 @@ def _build_initial_state(question: str, thread_id: str, is_new_thread: bool) -> 
         "retry_count": 0,
         "grading_passed": False,
         "citations": [],
+        "guard_unavailable": False,
+        "sanitized_chunks": 0,
         "thread_id": thread_id,
         "has_uploaded_doc": has_session_doc(thread_id),
     }
@@ -328,13 +375,18 @@ def _run_graph_sync(question: str, thread_id: str, is_new_thread: bool) -> dict:
         "route_category": result.get("route_category", ""),
         "is_injection": result.get("is_injection", False),
         "scope_flagged": result.get("scope_flagged", False),
+        "guard_unavailable": result.get("guard_unavailable", False),
+        "sanitized_chunks": int(result.get("sanitized_chunks", 0) or 0),
     }
 
 
-@app.post("/chat")
+@app.post("/chat", dependencies=[Depends(_enforce_rate_limit)])
 async def chat(request: ChatRequest):
     """Non-streaming endpoint with semantic caching - returns the full answer at once."""
-    cached = cache.get(request.question)
+    is_new_thread = request.thread_id is None
+    thread_id = request.thread_id or str(uuid.uuid4())
+    used_session_upload = has_session_doc(thread_id)
+    cached = None if used_session_upload else cache.get(request.question)
     if cached is not None:
         return {
             "answer": cached["answer"],
@@ -342,12 +394,11 @@ async def chat(request: ChatRequest):
             "route_category": cached.get("route_category", ""),
             "is_injection": cached.get("is_injection", False),
             "scope_flagged": cached.get("scope_flagged", False),
+            "guard_unavailable": cached.get("guard_unavailable", False),
+            "sanitized_chunks": cached.get("sanitized_chunks", 0),
             "from_cache": True,
             "thread_id": request.thread_id,
         }
-
-    is_new_thread = request.thread_id is None
-    thread_id = request.thread_id or str(uuid.uuid4())
 
     try:
         result = await run_in_threadpool(_run_graph_sync, request.question, thread_id, is_new_thread)
@@ -355,7 +406,8 @@ async def chat(request: ChatRequest):
         print(f"[chat] provider failure: {exc!r}")
         raise HTTPException(status_code=503, detail=_friendly_error_message(exc))
 
-    if _is_cacheable(result["answer"]):
+    used_session_upload = used_session_upload or has_session_doc(thread_id)
+    if _is_cacheable(result, used_session_upload=used_session_upload):
         cache.set(request.question, result)
 
     return {
@@ -364,6 +416,8 @@ async def chat(request: ChatRequest):
         "route_category": result.get("route_category", ""),
         "is_injection": result.get("is_injection", False),
         "scope_flagged": result.get("scope_flagged", False),
+        "guard_unavailable": result.get("guard_unavailable", False),
+        "sanitized_chunks": int(result.get("sanitized_chunks", 0) or 0),
         "from_cache": False,
         "thread_id": thread_id,
     }
@@ -399,8 +453,11 @@ def _stream_graph_worker(question: str, thread_id: str, is_new_thread: bool, q: 
             "route_category": final_state.get("route_category", ""),
             "is_injection": final_state.get("is_injection", False),
             "scope_flagged": final_state.get("scope_flagged", False),
+            "guard_unavailable": final_state.get("guard_unavailable", False),
+            "sanitized_chunks": int(final_state.get("sanitized_chunks", 0) or 0),
         }
-        if _is_cacheable(result["answer"]):
+        used_session_upload = has_session_doc(thread_id)
+        if _is_cacheable(result, used_session_upload=used_session_upload):
             cache.set(question, result)
         _fire_feedback_log(thread_id, question, final_state)
 
@@ -419,20 +476,19 @@ def _stream_graph_worker(question: str, thread_id: str, is_new_thread: bool, q: 
         q.put(None)  # sentinel: no more events
 
 
-@app.post("/chat/stream")
+@app.post("/chat/stream", dependencies=[Depends(_enforce_rate_limit)])
 async def chat_stream(request: ChatRequest):
     """
     SSE endpoint powering the frontend's Pipeline Inspector. On a cache hit,
     sends a single honest "cache_hit" event (no real nodes ran, so none are
     faked). On a cache miss, streams one "node" event per actual graph node
     as _stream_graph_worker's background thread produces them, followed by
-    one "final" event with the answer/citations. Still not token-by-token
-    generation streaming (see module docstring) - this streams pipeline
-    STAGE progress in real time, which is what the Inspector needs.
+    one "final" event with the answer/citations.
     """
-    cached = cache.get(request.question)
     is_new_thread = request.thread_id is None
     thread_id = request.thread_id or str(uuid.uuid4())
+    used_session_upload = has_session_doc(thread_id)
+    cached = None if used_session_upload else cache.get(request.question)
 
     async def event_generator():
         if cached is not None:
@@ -445,6 +501,8 @@ async def chat_stream(request: ChatRequest):
                 "route_category": cached.get("route_category", ""),
                 "is_injection": cached.get("is_injection", False),
                 "scope_flagged": cached.get("scope_flagged", False),
+                "guard_unavailable": cached.get("guard_unavailable", False),
+                "sanitized_chunks": cached.get("sanitized_chunks", 0),
             }
             yield f"data: {json.dumps(payload)}\n\n"
             yield "data: [DONE]\n\n"
@@ -497,7 +555,7 @@ def _ingest_in_background(thread_id: str, tmp_path: Path, filename: str) -> None
         tmp_path.unlink(missing_ok=True)
 
 
-@app.post("/upload")
+@app.post("/upload", dependencies=[Depends(_enforce_rate_limit)])
 async def upload_document(
     file: UploadFile = File(...),
     thread_id: str = Form(None),

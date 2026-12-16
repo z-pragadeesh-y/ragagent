@@ -15,26 +15,16 @@ replaced with a fixed scope-refusal message, rather than silently letting
 scope-violating content reach the user with a References list attached that
 would misleadingly imply the drifted content was itself source-grounded.
 
-Plan 2 Step 5 update: also sets scope_flagged on state (mirroring
-is_injection's pattern) so feedback logging can capture whether this
-guardrail fired, without needing to parse log text — detection logic itself
-is unchanged from Step 4.
-
-Priority 4 update: this node's definition of "in scope" was widened, NOT
-bypassed, now that graph/web_search_node.py can answer out-of-scope
-questions via a real web search instead of just refusing. Previously this
-node flagged anything outside the 5 KB domains as out of scope, which would
-have auto-discarded every web-search answer (defeating the point of Priority
-4, since ANY web-search answer is by definition outside the 5 domains).
-The prompt now explicitly treats an answer clearly labeled as web-sourced
-(web_search_node.py always opens with "Based on a web search: ...") as
-in-scope by construction — this guardrail's job is now narrowly "does the
-answer stay grounded in whatever it cited (KB or web), or does it drift into
-ungrounded opinion/advice," not "is the topic one of the 5 KB domains."
+Fails closed: if the verification LLM is unavailable or returns an unparsable
+verdict, the generated answer is withheld and replaced with
+GUARD_UNAVAILABLE_MESSAGE (guard_unavailable=True) rather than passing an
+unverified response through.
 """
 import logging
+import re
 from langchain_core.prompts import ChatPromptTemplate
 
+from graph.injection_guard_node import GUARD_UNAVAILABLE_MESSAGE
 from graph.state import RAGState
 from llm.task_router import get_llm
 from llm.errors import AllProvidersFailedError
@@ -68,35 +58,75 @@ Does this answer drift into ungrounded opinion/advice, or does it stay grounded 
 Answer (yes/no):"""
 
 
-def _llm_flags_scope_violation(question: str, answer: str) -> bool:
-    """SIMPLE lane classification. Fails open (assumes in-scope) if all
-    providers are down, so a provider outage doesn't take down every
-    retrieval-based answer — same fail-open reasoning as injection_guard_node."""
+def _llm_scope_verdict(question: str, answer: str) -> tuple[bool, bool]:
+    """SIMPLE lane classification. Fails CLOSED: if all providers are down or
+    the output is unparsable, returns (False, True) so scope_guard_node
+    withholds the unverified answer and returns GUARD_UNAVAILABLE_MESSAGE."""
     llm = get_llm(task="grade", temperature=0)
     prompt = ChatPromptTemplate.from_template(SCOPE_CHECK_PROMPT)
     chain = prompt | llm
 
     try:
         response = chain.invoke({"question": question, "answer": answer})
-        verdict = response.content.strip().lower()
+        raw = getattr(response, "content", "")
+        verdict = raw.strip().lower() if isinstance(raw, str) else ""
     except AllProvidersFailedError:
-        logger.warning("scope_guard_node: LLM check unavailable, failing open (treating as in-scope)")
-        return False
+        logger.warning(
+            "scope_guard_node: LLM check unavailable (all providers failed), failing closed"
+        )
+        return False, True
+    except Exception as exc:
+        logger.warning(
+            "scope_guard_node: LLM check error (%s), failing closed",
+            type(exc).__name__,
+        )
+        return False, True
 
-    return verdict.startswith("yes")
+    if re.match(r"^yes\b", verdict):
+        return True, False
+    if re.match(r"^no\b", verdict):
+        return False, False
+
+    logger.warning(
+        "scope_guard_node: unparsable LLM verdict %r, failing closed",
+        verdict[:80],
+    )
+    return False, True
 
 
 def scope_guard_node(state: RAGState) -> dict:
-    """Checks the final answer for ungrounded opinion/advice drift. If
-    flagged, discards the answer and its citations, replacing both with a
-    fixed refusal and setting scope_flagged=True — otherwise passes the
-    answer through unchanged with scope_flagged=False."""
+    """Checks the final answer for ungrounded opinion/advice drift. Fails closed
+    if verification is unavailable or unparsable. Preserves guard_unavailable
+    short-circuit messages produced upstream (e.g. context sanitizer)."""
+    if state.get("guard_unavailable", False):
+        return {
+            "answer": state.get("answer") or GUARD_UNAVAILABLE_MESSAGE,
+            "citations": [],
+            "scope_flagged": False,
+            "guard_unavailable": True,
+        }
+
     answer = state.get("answer", "")
     if not answer:
-        return {"scope_flagged": False}
+        return {"scope_flagged": False, "guard_unavailable": False}
 
-    if _llm_flags_scope_violation(state["question"], answer):
-        logger.warning("scope_guard_node: answer flagged as ungrounded opinion/advice, discarding answer + citations")
-        return {"answer": SCOPE_VIOLATION_MESSAGE, "citations": [], "scope_flagged": True}
+    flagged, unavailable = _llm_scope_verdict(state["question"], answer)
+    if unavailable:
+        return {
+            "answer": GUARD_UNAVAILABLE_MESSAGE,
+            "citations": [],
+            "scope_flagged": False,
+            "guard_unavailable": True,
+        }
+    if flagged:
+        logger.warning(
+            "scope_guard_node: answer flagged as ungrounded opinion/advice, discarding answer + citations"
+        )
+        return {
+            "answer": SCOPE_VIOLATION_MESSAGE,
+            "citations": [],
+            "scope_flagged": True,
+            "guard_unavailable": False,
+        }
 
-    return {"scope_flagged": False}
+    return {"scope_flagged": False, "guard_unavailable": False}
