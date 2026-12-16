@@ -22,6 +22,7 @@ import torch
 from rank_bm25 import BM25Okapi
 from sentence_transformers import CrossEncoder
 from ingestion.loader import load_documents
+from ingestion.embedder import load_hf_model_with_cache_fallback
 from ingestion.structured_chunker import chunk_documents_structured
 from ingestion.vectorstore import load_structured_vectorstore
 
@@ -53,7 +54,12 @@ def _get_reranker():
     global _reranker
     if _reranker is None:
         device = "cuda" if torch.cuda.is_available() else "cpu"
-        _reranker = CrossEncoder(RERANKER_MODEL_NAME, device=device, local_files_only=True)
+        _reranker = load_hf_model_with_cache_fallback(
+            lambda local_files_only: CrossEncoder(
+                RERANKER_MODEL_NAME, device=device, local_files_only=local_files_only
+            ),
+            RERANKER_MODEL_NAME,
+        )
     return _reranker
 
 
