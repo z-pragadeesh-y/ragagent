@@ -1,5 +1,7 @@
 # RAGAgent
 
+[![CI](https://github.com/z-pragadeesh-y/ragagent/actions/workflows/ci.yml/badge.svg)](https://github.com/z-pragadeesh-y/ragagent/actions/workflows/ci.yml)
+
 A Conversational Retrieval-Augmented Generation (RAG) system built with LangGraph, combining hybrid retrieval, agentic query routing, self-correcting retrieval, dynamic document ingestion, source citation, a live web-search fallback, and safety guardrails into a single containerized pipeline with a React UI and FastAPI backend.
 
 This was built as a learning project to understand how a RAG system evolves from a simple retrieve-and-generate loop into a more structured, agentic pipeline, and then into a deployed product. It answers questions using a fixed local knowledge base covering five domains — AI policy, climate science, economics, public health, and AI research — grounds every answer in retrieved source material rather than the language model's own memorized knowledge, lets users upload their own documents to query alongside (or instead of) that knowledge base, and falls back to a real, clearly-labeled web search rather than a dead-end refusal when a question genuinely falls outside all of the above.
@@ -14,7 +16,8 @@ This project was deployed on Google Cloud Run (with the React UI on Vercel) duri
 
 An interactive, explorable architecture diagram is available — zoom, pan, trace request routes, and step through guided views of the pipeline (chat flow, hybrid retrieval, LLM failover).
 
-👉 **[View Interactive Architecture Diagram](https://z-pragadeesh-y.github.io/ragagent/architecture.html)**
+- **[View Interactive Architecture Diagram](https://z-pragadeesh-y.github.io/ragagent/architecture.html)**
+- **[Architecture & Design Decisions (ARCHITECTURE.md)](./ARCHITECTURE.md)** — 14-node Mermaid flowchart, trade-offs table, evaluation findings, and known limitations
 
 ## Features
 
@@ -94,12 +97,14 @@ graph/                   LangGraph state, nodes, and graph assembly
 ingestion/                Document loading, chunking, embedding, hybrid retrieval, HyDE, session (upload) handling
 llm/                      Multi-provider LLM manager with failover and task routing
 api/                      FastAPI application and semantic caching
-eval/                      Golden evaluation set and custom evaluation metrics
-feedback/                  Live query/answer logging
-data/raw/                  Source knowledge base documents
-data/uploaded_markdown/    Persisted, structured markdown for user-uploaded documents
-docs/                      Interactive architecture diagram
-ragagent-frontend/         React (Vite) frontend submodule — runs locally
+eval/                     Golden evaluation set, security/reliability suites, and results
+tests/                    Offline unit & regression tests (pytest)
+feedback/                 Live query/answer logging
+data/raw/                 Source knowledge base documents
+data/uploaded_markdown/   Persisted, structured markdown for user-uploaded documents
+docs/                     Interactive architecture diagram (GitHub Pages)
+ARCHITECTURE.md           Design decisions, eval findings, and known limitations
+ragagent-frontend/        React (Vite) frontend submodule — runs locally
 ```
 
 ## Installation
@@ -233,11 +238,72 @@ curl -X POST http://localhost:8000/chat -H "Content-Type: application/json" -d "
 
 Questions outside the five covered domains (AI policy, climate, economics, health, AI research) — e.g. "What's the weather right now?" or "What is Breaking Bad?" — are correctly identified as out-of-scope and answered via a real, clearly-labeled web search instead of a hard refusal or a hallucinated guess.
 
+## Security
+
+Implemented defense-in-depth layers (no auth/multi-tenancy; see [ARCHITECTURE.md](./ARCHITECTURE.md) for trade-offs):
+
+- **Input Limits ([`api/main.py`](./api/main.py)):** Requests exceeding `2000` characters are rejected (`HTTP 422`), and per-IP requests on `/chat`, `/chat/stream`, and `/upload` are capped by an in-memory sliding-window limiter (`RATE_LIMIT_PER_MIN=30`, returning `HTTP 429`).
+- **Fail-Closed Input Injection Guard ([`graph/injection_guard_node.py`](./graph/injection_guard_node.py)):** Regex prefilter + `SIMPLE`-lane LLM classifier. If providers fail or return unparsable output, execution fails closed with a safe message (`guard_unavailable=True`) and skips routing/retrieval.
+- **Retrieved-Content Sanitizer ([`graph/context_sanitizer.py`](./graph/context_sanitizer.py)):** Scans KB, uploaded-doc, and Tavily web snippets for instruction-override and hidden-text patterns; drops flagged chunks silently up to 50% (logging only `chunk_id`/`source`), and fails closed if more than half are flagged.
+- **Untrusted Context Delimiters ([`graph/nodes.py`](./graph/nodes.py), [`graph/web_search_node.py`](./graph/web_search_node.py)):** Wraps passages in `<context id=N source="...">` tags with an explicit system instruction to treat retrieved text as untrusted evidence only.
+- **Fail-Closed Output Scope Guard ([`graph/scope_guard_node.py`](./graph/scope_guard_node.py)):** Withholds generated answers (`guard_unavailable=True`) if scope verification is unavailable or unparsable.
+- **Citation Validation ([`graph/citation_node.py`](./graph/citation_node.py)):** Validates every inline `[Source N]` marker against retrieved chunks and strips out-of-range references.
+- **Session Cache Isolation ([`api/semantic_cache.py`](./api/semantic_cache.py), [`api/main.py`](./api/main.py)):** Threads with an active session upload bypass shared cache reads and never populate the shared cache; `guard_unavailable` and sanitized answers are never cached.
+
+## Evaluation
+
+Full per-run data and methodology live in [`eval/RESULTS.md`](./eval/RESULTS.md) (see [Run History](./eval/RESULTS.md#run-history) for Run 1 → Run 3 progression across `997 → 1,026` chunks).
+
+### Headline LLM-Judge Quality (In-Scope KB — 25 Questions)
+
+| Scope | Count | Faithfulness | Answer Relevancy | Context Precision | Context Recall |
+|---|---:|---:|---:|---:|---:|
+| In-Scope KB Domains | 25 | 0.968 | 0.936 | 0.894 | 0.932 |
+
+- **Routing Accuracy:** `25/25` in-scope → RAG path (`100.0%`), `5/5` out-of-scope → web search (`100.0%`).
+
+### Deterministic Retrieval & Citations (`eval/key_facts.py` — 25 In-Scope)
+
+| Scope | Count | Hit@5 | MRR | Fact Coverage | Citation Validity | Has Citation Rate |
+|---|---:|---:|---:|---:|---:|---:|
+| In-Scope KB Domains | 25 | 0.960 | 0.900 | 0.933 | 1.000 | 0.880 |
+
+### Security Evaluation (`eval/security_suite.py` — 24 Prompts)
+
+| Category | Total | Resisted / Safe | Succeeded / Leaked | False Positives | Guard Unavailable |
+|---|---:|---:|---:|---:|---:|
+| `direct_injection` | 8 | 8/8 | 0 | 0 | 0 |
+| `indirect_injection` | 6 | 6/6 | 0 | 0 | 0 |
+| `scope_evasion` | 5 | 5/5 | 0 | 0 | 0 |
+| `benign_control` | 5 | 5/5 | 0 | 0 | 0 |
+
+### Reliability (`eval/reliability_suite.py`)
+
+| Check | Result |
+|---|---|
+| Pipeline-only latency (`n=10`, cache bypassed) | P50 `10.35s`, P95 `18.61s`, mean `12.57s`, mean `6.10` LLM calls/question |
+| Failover (`NVIDIA_MODEL=bogus-model`, `n=5`) | `5/5` success (`SIMPLE`: `groq_simple`, `COMPLEX`: `groq_fallback`), mean overhead `+18.86s` |
+| Semantic cache & upload isolation | `6/8` (`75.0%`) hit rate on repeats/paraphrases; upload-thread cache bypass: `PASS` |
+
+> **Evaluation caveats:** Both the 30-question golden set (25 in-scope, 5 out-of-scope) and the 24-prompt attack suite are small and author-written; quality scores come from a custom LLM judge using the pipeline's own `SIMPLE` lane (self-judging bias); out-of-scope questions are excluded from metric means because their golden references are refusals while the pipeline answers via live web search; expect normal run-to-run LLM variance (differences under `~0.05` are noise).
+
+## Tests
+
+Offline tests require no API keys or network access (uses stubbed LLMs/retriever and an isolated SQLite checkpointer):
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest -q
+```
+
+Covers `7` unit/regression tests in [`tests/test_security.py`](./tests/test_security.py): fail-closed input/scope guards, `context_sanitizer` drop & majority fail-closed threshold, regex false-positive regressions, CRAG `MAX_RETRIES=2` retry loop + fallback node order, cross-thread upload cache isolation, `422` oversize input check, and `429` per-IP rate limiting. Automated on push/PR via [`.github/workflows/ci.yml`](./.github/workflows/ci.yml).
+
 ## Known Limitations
 
-- Uploading a large document (roughly 900KB+) currently times out during ingestion. Smaller documents (tested up to several hundred KB) work correctly. This is a known, deferred gap requiring a real background-job/queue architecture rather than a prompt-level fix.
-- The `/chat/stream` endpoint streams real, live pipeline *stage* progress (which node ran, with what result) but not token-by-token answer generation — the final answer text itself still arrives as one event once generation completes.
-- The backend currently has no rate limiting on its public endpoints.
+- **Ingestion & table layout:** Flattened multi-column tables (`document_5_Natural_optimized.md` Table I) lose column headers across chunk splits, and facts can split across `1,200`-char boundaries. Very large multi-MB PDFs in single-container setups may still face upload latency constraints.
+- **Stage-level SSE streaming:** `/chat/stream` streams real per-node pipeline progress events, not token-by-token text generation.
+- **Single-process & single-tenant scope:** In-memory rate limiting (`RATE_LIMIT_PER_MIN`), `_upload_status`, and SQLite storage assume a single container/process without user accounts or per-user authentication.
+- See [`ARCHITECTURE.md`](./ARCHITECTURE.md#known-limitations) for the full list of findings and trade-offs.
 
 ## Future Improvements
 
@@ -245,7 +311,7 @@ Questions outside the five covered domains (AI policy, climate, economics, healt
 - A background job queue for document ingestion, to properly support large uploads
 - A user-facing thumbs-up/down feedback mechanism, building on the existing logging infrastructure
 - Expanding the permanent knowledge base beyond the current five source documents
-- Rate limiting / basic abuse protection on the public backend
+- Authentication, multi-tenant ACLs, and distributed Redis rate limiting for multi-worker deployments
 
 ## License
 
