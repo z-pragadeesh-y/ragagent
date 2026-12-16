@@ -24,16 +24,18 @@
 
 | Scope / Domain | Count | Hit@5 | MRR | Fact Coverage | Citation Validity | Has Citation (Rate) |
 |---|---:|---:|---:|---:|---:|---:|
-| **In-Scope KB Domains** | 25 | 0.960 | 0.900 | 0.933 | 1.000 | 0.880 |
+| **In-Scope KB Domains** | 25 | 0.960 | 0.900 | 0.933 | 1.000 | 1.000 |
 | `ai_policy` | 5 | 1.000 | 0.900 | 1.000 | 1.000 | 1.000 |
 | `ai_research` | 5 | 1.000 | 1.000 | 0.867 | 1.000 | 1.000 |
 | `climate` | 5 | 1.000 | 0.800 | 1.000 | 1.000 | 1.000 |
-| `economics` | 5 | 0.800 | 0.800 | 0.800 | 1.000 | 0.800 |
-| `health` | 5 | 1.000 | 1.000 | 1.000 | 1.000 | 0.600 |
+| `economics` | 5 | 0.800 | 0.800 | 0.800 | 1.000 | 1.000 |
+| `health` | 5 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+
+> **Note:** `Hit@5`, `MRR`, and `Fact Coverage` come from Run 3; `Citation Validity`, `Has Citation (Rate)` (`valid [Source N]` / non-refusal answers), and `Known gaps` come from a later pipeline-only run (`python -X utf8 -m eval.custom_ragas --no-judge`) after citation normalization and prompt tightening without overwriting the Run 3 LLM-judge tables.
 
 ### Known gaps
 
-In-scope answers with no `[Source N]` citation (3/25): `id=15` (`economics`, `hit@5=0`), `id=19` (`health`, `hit@5=1`), `id=20` (`health`, `hit@5=1`).
+All 25 in-scope answers included at least one valid `[Source N]` citation.
 
 ## Routing Accuracy & Out-of-Scope Handling
 

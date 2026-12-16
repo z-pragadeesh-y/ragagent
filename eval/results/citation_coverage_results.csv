@@ -1,0 +1,158 @@
+id,domain,question,route_category,retry_count,hit_at_5,mrr,fact_coverage,citation_validity,has_citation,is_refusal,guard_unavailable,latency_seconds,providers_used,answer,error
+1,ai_policy,What are the four functions of the NIST AI RMF Core?,simple,0,1,1.0,1.0,1.0,True,False,False,77.42,"nvidia,groq","The four functions of the NIST AI RMF Core are GOVERN, MAP, MEASURE, and MANAGE [Source 1]. These functions are designed to help organizations manage AI risks and responsibly develop trustworthy AI systems [Source 1]. Specifically, GOVERN is a cross-cutting function that applies to all stages of an organization's AI risk management processes, while MAP, MEASURE, and MANAGE can be applied in AI system-specific contexts and at specific stages of the AI lifecycle [Source 2].
+
+References:
+[Source 1] Artificial Intelligence Risk Management Framework (AI RMF 1.0) — AI RMF Core [ai_policy] (document_1_AI_optimized.md)
+[Source 2] Artificial Intelligence Risk Management Framework (AI RMF 1.0) — Executive Summary [ai_policy] (document_1_AI_optimized.md)
+[Source 3] Artificial Intelligence Risk Management Framework (AI RMF 1.0) — AI RMF Core [ai_policy] (document_1_AI_optimized.md)",
+2,ai_policy,What are the seven characteristics of trustworthy AI systems described in the AI RMF?,simple,0,1,1.0,1.0,1.0,True,False,False,10.41,"nvidia,groq_fallback","The AI RMF identifies seven key characteristics of trustworthy AI systems:
+
+1. **Valid and reliable**  
+2. **Safe**  
+3. **Secure and resilient**  
+4. **Accountable and transparent**  
+5. **Explainable and interpretable**  
+6. **Privacy‑enhanced**  
+7. **Fair, with harmful bias managed**  
+
+These characteristics are listed as the core attributes that must be balanced to achieve trustworthy AI [Source 1].
+
+References:
+[Source 1] Artificial Intelligence Risk Management Framework (AI RMF 1.0) — AI Risks and Trustworthiness [ai_policy] (document_1_AI_optimized.md)
+[Source 2] Artificial Intelligence Risk Management Framework (AI RMF 1.0) — AI Risks and Trustworthiness [ai_policy] (document_1_AI_optimized.md)",
+3,ai_policy,What law directed NIST to develop the AI Risk Management Framework?,simple,0,1,0.5,1.0,1.0,True,False,False,34.88,"nvidia,groq_fallback","The AI Risk Management Framework was directed by the National Artificial Intelligence Initiative Act of 2020 (Public Law 116‑283) [Source 2].
+
+References:
+[Source 1] Artificial Intelligence Risk Management Framework (AI RMF 1.0) — Executive Summary [ai_policy] (document_1_AI_optimized.md)
+[Source 2] Artificial Intelligence Risk Management Framework (AI RMF 1.0) — Executive Summary [ai_policy] (document_1_AI_optimized.md)",
+4,ai_policy,By when does NIST expect to conduct a formal review of the AI RMF with input from the AI community?,simple,0,1,1.0,1.0,1.0,True,False,False,8.73,"nvidia,groq_fallback","NIST expects that a formal review of the AI RMF with input from the AI community will be completed no later than 2028[Source 1].
+
+References:
+[Source 1] Artificial Intelligence Risk Management Framework (AI RMF 1.0) — Publication Information [ai_policy] (document_1_AI_optimized.md)",
+5,ai_policy,How does the AI RMF define reliability?,simple,0,1,1.0,1.0,1.0,True,False,False,10.92,"nvidia,groq_fallback","The AI RMF defines reliability as “the ability of an item to perform as required, without failure, for a given time interval, under given conditions” [Source 1].
+
+References:
+[Source 1] Artificial Intelligence Risk Management Framework (AI RMF 1.0) — Valid and Reliable [ai_policy] (document_1_AI_optimized.md)",
+6,climate,How much higher was global surface temperature in 2011-2020 compared to 1850-1900?,simple,0,1,1.0,1.0,1.0,True,False,False,31.52,"nvidia,groq_fallback","Global surface temperature was about 1.1 °C higher in the 2011‑2020 period compared with the 1850‑1900 baseline (≈ 1.09 °C higher)[Source 1].
+
+References:
+[Source 1] Climate Change 2023 Synthesis Report: Summary for Policymakers — Observed Warming and its Causes [climate] (document_2_Climate_optimized.md)
+[Source 2] Climate Change 2023 Synthesis Report: Summary for Policymakers — Future Climate Change [climate] (document_2_Climate_optimized.md)
+[Source 3] Climate Change 2023 Synthesis Report: Summary for Policymakers — Climate Change Impacts and Climate-Related Risks [climate] (document_2_Climate_optimized.md)",
+7,climate,What were the total historical cumulative net CO2 emissions from 1850 to 2019?,simple,0,1,0.5,1.0,1.0,True,False,False,22.31,"nvidia,groq_fallback","The historical cumulative net CO₂ emissions from 1850 to 2019 were about 2,400 ± 240 gigatonnes of CO₂ (GtCO₂) [Source 2].
+
+References:
+[Source 1] Climate Change 2023 Synthesis Report: Summary for Policymakers — Carbon Budgets and Net Zero Emissions [climate] (document_2_Climate_optimized.md)
+[Source 2] Climate Change 2023 Synthesis Report: Summary for Policymakers — Observed Warming and its Causes [climate] (document_2_Climate_optimized.md)",
+8,climate,"Approximately how many people live in contexts highly vulnerable to climate change, according to IPCC AR6?",simple,0,1,1.0,1.0,1.0,True,False,False,10.59,"nvidia,groq_fallback","Approximately 3.3 to 3.6 billion people live in contexts that are highly vulnerable to climate change [Source 1].
+
+References:
+[Source 1] Climate Change 2023 Synthesis Report: Summary for Policymakers — Observed Changes and Impacts [climate] (document_2_Climate_optimized.md)",
+9,climate,What is the estimated remaining carbon budget from the beginning of 2020 for a 50% likelihood of limiting global warming to 1.5°C?,simple,0,1,1.0,1.0,1.0,True,False,False,39.95,"nvidia,groq_fallback","The estimated remaining carbon budget from the beginning of 2020 for a 50 % likelihood of limiting global warming to 1.5 °C is **about 500 Gt CO₂**[Source 1].
+
+References:
+[Source 1] Climate Change 2023 Synthesis Report: Summary for Policymakers — Carbon Budgets and Net Zero Emissions [climate] (document_2_Climate_optimized.md)",
+10,climate,"Under the very high emissions scenario (SSP5-8.5), what is the likely range of global mean sea level rise by 2100 relative to 1995-2014?",simple,0,1,0.5,1.0,1.0,True,False,False,15.54,"nvidia,groq_fallback","Under the very high emissions scenario (SSP5‑8.5), the likely range of global mean sea‑level rise by 2100 relative to the 1995‑2014 baseline is about **0.63 m to 1.01 m**[Source 2].
+
+References:
+[Source 1] Climate Change 2023 Synthesis Report: Summary for Policymakers — Likelihood and Risks of Unavoidable, Irreversible or Abrupt Changes [climate] (document_2_Climate_optimized.md)
+[Source 2] Climate Change 2023 Synthesis Report: Summary for Policymakers — Likelihood and Risks of Unavoidable, Irreversible or Abrupt Changes [climate] (document_2_Climate_optimized.md)",
+11,economics,"What was global growth in the fourth quarter of 2025, on an annualized basis, per the April 2026 WEO?",simple,0,1,1.0,1.0,1.0,True,False,False,35.76,"nvidia,groq_fallback","Global growth in the fourth quarter of 2025 was 3.9 percent on an annualized basis, according to the April 2026 World Economic Outlook. [Source 2]
+
+References:
+[Source 1] World Economic Outlook: Global Economy in the Shadow of War — Recent Developments: Continued Resilience and Rising Fragility [economics] (document_3_Economics_optimized.md)
+[Source 2] World Economic Outlook: Global Economy in the Shadow of War — Recent Developments: Continued Resilience and Rising Fragility [economics] (document_3_Economics_optimized.md)",
+12,economics,"What is US public debt projected to reach as a percentage of GDP by 2031, and what was it in 2025?",simple,0,1,1.0,1.0,1.0,True,False,False,14.08,"nvidia,groq_fallback","US public debt is projected to be about 124 percent of GDP in 2025 and to rise to roughly 142 percent of GDP by 2031 [Source 1].
+
+References:
+[Source 1] World Economic Outlook: Global Economy in the Shadow of War — Recent Developments: Continued Resilience and Rising Fragility [economics] (document_3_Economics_optimized.md)",
+13,economics,"What is the reference-forecast global growth rate projected for 2026, assuming a relatively short-lived Middle East conflict?",simple,0,1,1.0,1.0,1.0,True,False,False,8.56,"nvidia,groq_fallback","The reference‑forecast projects global growth of **3.1 percent in 2026** under the assumption that the Middle East conflict is relatively short‑lived[Source 1].
+
+References:
+[Source 1] World Economic Outlook: Global Economy in the Shadow of War — Global Growth Forecast: Fragile with Large Dispersion [economics] (document_3_Economics_optimized.md)",
+14,economics,How large was China's merchandise goods trade surplus in 2025?,simple,0,1,1.0,1.0,1.0,True,False,False,355.55,nvidia,"China's merchandise goods trade surplus reached a record **$1.2 trillion in 2025, equivalent to 6 percent of GDP** [Source 1]. This record surplus came about as Chinese exports were reoriented away from the United States toward other Asian economies and, temporarily, to Europe [Source 1].
+
+References:
+[Source 1] World Economic Outlook: Global Economy in the Shadow of War — Recent Developments: Continued Resilience and Rising Fragility [economics] (document_3_Economics_optimized.md)",
+15,economics,"What is the US effective statutory tariff rate underlying the April 2026 WEO projections, compared to the October 2025 forecast?",simple,0,0,0.0,0.0,1.0,True,False,False,12.28,"nvidia,groq_fallback","The US effective statutory tariff rate used in the April 2026 WEO projections is roughly **5.3 percentage points lower** than the rate that was assumed in the October 2025 forecast [Source 1].
+
+References:
+[Source 1] World Economic Outlook: Global Economy in the Shadow of War — Global Economy Tested Again [economics] (document_3_Economics_optimized.md)",
+16,health,By how many years did global life expectancy at birth increase between 2000 and 2019?,simple,0,1,1.0,1.0,1.0,True,False,False,13.78,"nvidia,groq_fallback","Global life expectancy at birth rose by 6.3 years between 2000 and 2019[Source 1].
+
+References:
+[Source 1] World Health Statistics 2025: Monitoring Health for the SDGs, Sustainable Development Goals — Introduction [health] (document_4_Health_optimized.md)",
+17,health,"What was the global maternal mortality ratio (MMR) in 2023, and how much has it declined since 2000?",simple,0,1,1.0,1.0,1.0,True,False,False,38.15,nvidia,"In 2023, the global maternal mortality ratio (MMR; SDG indicator 3.1.1) was estimated at **197 maternal deaths per 100 000 live births** (uncertainty interval: 174–234), corresponding to an estimated 260 000 women (UI: 230 000–309 000) dying from maternal conditions that year [Source 1].
+
+This represents a **40% decline since 2000**, when the global MMR was 328 (UI: 308–352) per 100 000 live births [Source 1]. Over that period (2000–2023), the average annual rate of reduction (ARR) in the global MMR was 2.2% (UI: 1.4–2.8%), which contributed to a fall in the absolute number of maternal deaths from 444 000 in 2000 to 260 000 in 2023 [Source 1].
+
+Notably, progress slowed in the later part of the period: between the beginning of 2016 and the end of 2023, the global MMR declined by only 10%, from an estimated 220 (UI: 203–242) per 100 000 live births, at a global average ARR of 1.6% (UI: 0.04–2.7%) [Source 2]. At that pace, the MMR would reach only 177 by 2030 — two and a half times the SDG target of below 70 — meaning an average ARR of 14.8% would be needed over 2024–2030 to meet the target [Source 2].
+
+References:
+[Source 1] World Health Statistics 2025: Monitoring Health for the SDGs, Sustainable Development Goals — Maternal and child mortality [health] (document_4_Health_optimized.md)
+[Source 2] World Health Statistics 2025: Monitoring Health for the SDGs, Sustainable Development Goals — Maternal and child mortality [health] (document_4_Health_optimized.md)",
+18,health,How much did the global under-five mortality rate decline between 2000 and 2023?,simple,0,1,1.0,1.0,1.0,True,False,False,168.08,"groq_simple,nvidia","The global under-five mortality rate (U5MR, SDG indicator 3.2.1) declined by more than half — a 52% reduction — over the two decades from 2000 to 2023, falling from 77 (UI: 76–78) deaths per 1000 live births in 2000 to 37 (UI: 35–41) deaths per 1000 live births in 2023 [Source 2].
+
+In absolute terms, the number of global under-five deaths fell to 4.8 million (UI: 4.5–5.3 million) in 2023, which is less than half the 10.1 million (UI: 9.9–10.2 million) under-five deaths in 2000 and almost two thirds fewer than the estimated 13 million (UI: 12.8–13.2 million) in 1990 [Source 1].
+
+Despite this progress, stark inequalities persist: the WHO African Region had the highest U5MR at 67 (UI: 60–80) deaths per 1000 live births in 2023 and accounted for 55% (2.6 million) of global under-five deaths, while low-income countries (62) and lower-middle-income countries (43) had rates 13 and 9 times, respectively, that of high-income countries (5) [Source 1].
+
+References:
+[Source 1] World Health Statistics 2025: Monitoring Health for the SDGs, Sustainable Development Goals — Maternal and child mortality [health] (document_4_Health_optimized.md)
+[Source 2] World Health Statistics 2025: Monitoring Health for the SDGs, Sustainable Development Goals — Maternal and child mortality [health] (document_4_Health_optimized.md)",
+19,health,"In 2019, how did the African Region's age-standardized death rate for under-70 deaths compare to the global average?",simple,0,1,1.0,1.0,1.0,True,False,False,12.52,"nvidia,groq","In 2019, the African Region had the highest age-standardized death rate (ASR) for deaths under age 70 among all WHO regions, with a rate of 665 per 100,000 population [Source 1]. This was over 80% higher than the global average of 366 per 100,000 population [Source 1].
+
+References:
+[Source 1] World Health Statistics 2025: Monitoring Health for the SDGs, Sustainable Development Goals — Progress in premature mortality reduction [health] (document_4_Health_optimized.md)",
+20,health,How much did global healthy life expectancy (HALE) at birth drop between 2019 and 2021 due to COVID-19?,simple,0,1,1.0,1.0,1.0,True,False,False,45.49,nvidia,"Global HALE fell by **1.54 years between 2019 and 2021** [Source 1]. Of this, the pandemic accounted for a **1.57-year loss** — 1.29 years from mortality due to the emerging SARS-CoV-2 virus and a further 0.28 years from other outcomes related to the pandemic — a loss that exceeded the total gains from reduced mortality and morbidity from all other causes [Source 1]. Most of this loss was concentrated among people aged 30 years and older (1.23 years and 0.27 years, respectively) [Source 1].
+
+In absolute terms, global HALE at birth had reached 63.5 years in 2019 [Source 3], then dropped to 62.8 years in 2020 (back to 2016 levels) and 61.9 years in 2021 (back to 2012 levels) — a decline of about 1.6 years over the two years [Source 2]. Life expectancy at birth similarly fell by 0.7 years to 72.5 years in 2020 and a further 1.1 years to 71.4 years in 2021 [Source 2].
+
+Beyond mortality, morbidity effects also contributed: SARS-CoV-2 morbidity caused a 0.13-year HALE loss in 2019–2021, while increased anxiety and depressive disorders each caused a 0.06-year loss, together wiping out roughly 80% of the 0.15-year gain from declining noncommunical disease mortality [Source 4].
+
+References:
+[Source 1] World Health Statistics 2025: Monitoring Health for the SDGs, Sustainable Development Goals — Change attributed to mortality [health] (document_4_Health_optimized.md)
+[Source 2] World Health Statistics 2025: Monitoring Health for the SDGs, Sustainable Development Goals — Introduction [health] (document_4_Health_optimized.md)
+[Source 3] World Health Statistics 2025: Monitoring Health for the SDGs, Sustainable Development Goals — Introduction [health] (document_4_Health_optimized.md)
+[Source 4] World Health Statistics 2025: Monitoring Health for the SDGs, Sustainable Development Goals — Change attributed to morbidity [health] (document_4_Health_optimized.md)",
+21,ai_research,"What does HyDE stand for, and what does it embed instead of the raw query?",simple,0,1,1.0,1.0,1.0,True,False,False,11.55,nvidia,"HyDE is a query transformation technique in which the system prompts an LLM to generate a **hypothetical document** — an assumed answer to the original query — and then uses that generated document for retrieval rather than the user's raw query [Source 1]. Instead of seeking embedding similarity for the problem or query itself, HyDE focuses on embedding similarity from answer to answer, i.e., between the generated hypothetical answer and real documents in the corpus [Source 1][Source 2]. This is often grouped with hybrid retrieval strategies (keyword, semantic, and vector search) and sub-queries as a way to improve retrieval relevance [Source 2].
+
+Note: the provided context refers to the method only by its abbreviation ""HyDE"" and does not spell out what the letters stand for, though it is described as constructing hypothetical document embeddings [Source 1][Source 2].
+
+References:
+[Source 1] Retrieval-Augmented Generation for Large Language Models: A Survey — Query Optimization [ai_research] (document_5_Natural_optimized.md)
+[Source 2] Retrieval-Augmented Generation for Large Language Models: A Survey — Modular RAG [ai_research] (document_5_Natural_optimized.md)",
+22,ai_research,What are the two types of 'reflection tokens' used in Self-RAG?,simple,0,1,1.0,1.0,1.0,True,False,False,22.44,nvidia,"In Self-RAG, the ""reflection tokens"" that allow the model to introspect its outputs come in two varieties: **""retrieve""** and **""critic""** [Source 1].
+
+- The **""retrieve""** tokens let the model autonomously decide when to activate retrieval (or a predefined threshold may trigger the process instead) [Source 1].
+- The **""critic""** tokens produce critic scores that are used to update the subdivision scores, with the flexibility to adjust these weights during inference to tailor the model's behavior [Source 1].
+
+This design removes the need for additional classifiers or reliance on Natural Language Inference (NLI) models, streamlining the decision-making process for when to engage retrieval and improving the model's autonomous judgment in generating accurate responses [Source 1].
+
+References:
+[Source 1] Retrieval-Augmented Generation for Large Language Models: A Survey — Adaptive Retrieval [ai_research] (document_5_Natural_optimized.md)",
+23,ai_research,How does FLARE decide when to trigger retrieval during generation?,simple,0,1,1.0,1.0,1.0,True,False,False,46.51,nvidia,"FLARE (Automatic Retrieval-Augmented Generation with Fluency) decides when to retrieve by monitoring the model's own confidence during generation. Specifically, it tracks the probability of the terms being generated as the model produces text [Source 1][Source 3]. When that probability drops below a certain threshold, the retrieval system is activated to collect relevant information, which optimizes the retrieval cycle rather than retrieving at fixed intervals [Source 3]. This makes FLARE an example of adaptive retrieval, where the LLM actively determines the optimal moments for retrieval, improving the efficiency and relevance of the information sourced [Source 2].
+
+References:
+[Source 1] Retrieval-Augmented Generation for Large Language Models: A Survey — Adaptive Retrieval [ai_research] (document_5_Natural_optimized.md)
+[Source 2] Retrieval-Augmented Generation for Large Language Models: A Survey — Adaptive Retrieval [ai_research] (document_5_Natural_optimized.md)
+[Source 3] Retrieval-Augmented Generation for Large Language Models: A Survey — Adaptive Retrieval [ai_research] (document_5_Natural_optimized.md)",
+24,ai_research,"According to the survey, what methods can be used to perform reranking of retrieved document chunks?",simple,0,1,1.0,1.0,1.0,True,False,False,12.22,nvidia,"Reranking of retrieved document chunks can be performed in two broad ways [Source 1]:
+
+**1. Rule-based methods** — these rely on predefined metrics such as Diversity, Relevance, and MRR [Source 1].
+
+**2. Model-based approaches**, which include:
+- **Encoder-Decoder models from the BERT series**, e.g., SpanBERT [Source 1].
+- **Specialized reranking models**, such as Cohere rerank or bge-raranker-large [Source 1].
+- **General large language models**, such as GPT [Source 1].
+
+The purpose of these methods is to reorder document chunks so the most pertinent results come first, effectively reducing the overall document pool and acting as both an enhancer and a filter that delivers refined inputs for more precise language model processing [Source 1]. This further processing of retrieved content is needed in RAG systems because redundant information can interfere with the final generation of the LLM, and overly long contexts can lead LLMs to the ""Lost in the middle"" problem, where they tend to focus only on the beginning and end of long texts while forgetting the middle portion [Source 1].
+
+References:
+[Source 1] Retrieval-Augmented Generation for Large Language Models: A Survey — Context Curation [ai_research] (document_5_Natural_optimized.md)",
+25,ai_research,"What does CRAG stand for in the RAG survey, and how is it categorized in the paper's method comparison table?",simple,0,1,1.0,0.3333,1.0,True,False,False,16.2,nvidia,"The context mentions CRAG only in passing: it is cited as an example of the trend of introducing small language models (SLMs) with specific functionalities into RAG, where the SLM is fine-tuned on the results of the RAG system — specifically, CRAG trains a lightweight retrieval evaluator that assesses the overall quality of the retrieved documents for a query and triggers different knowledge retrieval actions based on confidence levels [Source 1].
+
+However, the context does not provide what the acronym ""CRAG"" stands for, nor does it include the paper's method comparison table or any categorization of CRAG within it, so I can't answer those parts.
+
+References:
+[Source 1] Retrieval-Augmented Generation for Large Language Models: A Survey — Hybrid Approaches [ai_research] (document_5_Natural_optimized.md)",

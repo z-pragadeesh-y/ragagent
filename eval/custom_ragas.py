@@ -35,6 +35,7 @@ logging.basicConfig(level=logging.INFO, format="%(message)s")
 logger = logging.getLogger("custom_ragas")
 
 RESULTS_CSV = Path("eval/results/ragas_results.csv")
+NO_JUDGE_CSV = Path("eval/results/citation_coverage_results.csv")
 CSV_COLUMNS = [
     "id",
     "domain",
@@ -220,24 +221,54 @@ def _load_completed_ids(csv_path: Path) -> set[int]:
     return completed
 
 
-def _append_csv_row(csv_path: Path, row: dict) -> None:
+def _append_csv_row(csv_path: Path, row: dict, columns: list[str] = CSV_COLUMNS) -> None:
     csv_path.parent.mkdir(parents=True, exist_ok=True)
     write_header = not csv_path.exists() or csv_path.stat().st_size == 0
     with csv_path.open("a", encoding="utf-8", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=CSV_COLUMNS)
+        writer = csv.DictWriter(f, fieldnames=columns)
         if write_header:
             writer.writeheader()
-        writer.writerow({k: row.get(k, "") for k in CSV_COLUMNS})
+        writer.writerow({k: row.get(k, "") for k in columns})
 
 
-def run_evaluation(limit: int | None = None, resume: bool = False, sleep_seconds: float = 2.0):
+NO_JUDGE_COLUMNS = [
+    "id",
+    "domain",
+    "question",
+    "route_category",
+    "retry_count",
+    "hit_at_5",
+    "mrr",
+    "fact_coverage",
+    "citation_validity",
+    "has_citation",
+    "is_refusal",
+    "guard_unavailable",
+    "latency_seconds",
+    "providers_used",
+    "answer",
+    "error",
+]
+
+
+def run_evaluation(
+    limit: int | None = None,
+    resume: bool = False,
+    sleep_seconds: float = 2.0,
+    no_judge: bool = False,
+):
     assert "api.semantic_cache" not in sys.modules, "Semantic cache must stay bypassed during evaluation"
 
-    if not resume and RESULTS_CSV.exists():
-        RESULTS_CSV.unlink()
+    out_csv = NO_JUDGE_CSV if no_judge else RESULTS_CSV
+    columns = NO_JUDGE_COLUMNS if no_judge else CSV_COLUMNS
 
-    completed_ids = _load_completed_ids(RESULTS_CSV) if resume else set()
+    if not resume and out_csv.exists():
+        out_csv.unlink()
+
+    completed_ids = _load_completed_ids(out_csv) if resume else set()
     items = list(enumerate(GOLDEN_SET, start=1))
+    if no_judge:
+        items = [(q_id, item) for q_id, item in items if item["domain_tag"] != "out_of_scope"]
     if limit is not None:
         items = items[:limit]
 
@@ -245,7 +276,7 @@ def run_evaluation(limit: int | None = None, resume: bool = False, sleep_seconds
     total = len(items)
     logger.info(
         f"Starting evaluation: {len(pending)} pending / {total} selected "
-        f"(resume={resume}, sleep={sleep_seconds}s, semantic_cache_bypassed=True)"
+        f"(no_judge={no_judge}, resume={resume}, sleep={sleep_seconds}s, semantic_cache_bypassed=True)"
     )
 
     if not pending:
@@ -260,36 +291,28 @@ def run_evaluation(limit: int | None = None, resume: bool = False, sleep_seconds
         llm_logger.addHandler(handler)
         t0 = time.perf_counter()
 
-        row = {
+        row = {k: "" for k in columns}
+        row.update({
             "id": q_id,
             "domain": item["domain_tag"],
             "question": item["question"],
-            "route_category": "",
             "retry_count": 0,
-            "faithfulness": "",
-            "answer_relevancy": "",
-            "context_precision": "",
-            "context_recall": "",
-            "hit_at_5": "",
-            "mrr": "",
-            "fact_coverage": "",
-            "citation_validity": "",
-            "has_citation": "",
             "guard_unavailable": False,
-            "latency_seconds": "",
-            "providers_used": "",
-            "contexts": "[]",
-            "error": "",
-        }
+        })
+        if "contexts" in columns:
+            row["contexts"] = "[]"
 
         try:
             answer, raw_contexts, route_category, retry_count, guard_unavailable = run_single_question(
                 app, item["question"]
             )
-            judge_contexts = raw_contexts or ["(no context retrieved - question was routed out_of_scope)"]
-            scores = score_question(item["question"], answer, judge_contexts, item["ground_truth"])
             ret_metrics = compute_retrieval_metrics(q_id, raw_contexts)
             cit_metrics = compute_citation_metrics(answer, len(raw_contexts))
+            scores = {}
+            if not no_judge:
+                judge_contexts = raw_contexts or ["(no context retrieved - question was routed out_of_scope)"]
+                scores = score_question(item["question"], answer, judge_contexts, item["ground_truth"])
+
             elapsed = round(time.perf_counter() - t0, 2)
             row.update({
                 "route_category": route_category,
@@ -303,16 +326,26 @@ def run_evaluation(limit: int | None = None, resume: bool = False, sleep_seconds
                 "guard_unavailable": guard_unavailable,
                 "latency_seconds": elapsed,
                 "providers_used": ",".join(handler.providers),
-                "contexts": json.dumps(raw_contexts, ensure_ascii=False),
             })
-            logger.info(
-                f"[{idx}/{len(pending)} | id={q_id}/{len(GOLDEN_SET)}] ({item['domain_tag']}) "
-                f"route={route_category} retries={retry_count} "
-                f"F={scores['faithfulness']:.2f} R={scores['answer_relevancy']:.2f} "
-                f"P={scores['context_precision']:.2f} C={scores['context_recall']:.2f} "
-                f"hit@5={ret_metrics['hit_at_5']} mrr={ret_metrics['mrr']} "
-                f"t={elapsed:.2f}s providers={row['providers_used']}"
-            )
+            if no_judge:
+                row["is_refusal"] = cit_metrics["is_refusal"]
+                row["answer"] = answer
+                logger.info(
+                    f"[{idx}/{len(pending)} | id={q_id}/{len(GOLDEN_SET)}] ({item['domain_tag']}) "
+                    f"route={route_category} hit@5={ret_metrics['hit_at_5']} "
+                    f"cit_valid={cit_metrics['citation_validity']} has_cit={cit_metrics['has_citation']} "
+                    f"refusal={cit_metrics['is_refusal']} t={elapsed:.2f}s providers={row['providers_used']}"
+                )
+            else:
+                row["contexts"] = json.dumps(raw_contexts, ensure_ascii=False)
+                logger.info(
+                    f"[{idx}/{len(pending)} | id={q_id}/{len(GOLDEN_SET)}] ({item['domain_tag']}) "
+                    f"route={route_category} retries={retry_count} "
+                    f"F={scores['faithfulness']:.2f} R={scores['answer_relevancy']:.2f} "
+                    f"P={scores['context_precision']:.2f} C={scores['context_recall']:.2f} "
+                    f"hit@5={ret_metrics['hit_at_5']} mrr={ret_metrics['mrr']} "
+                    f"t={elapsed:.2f}s providers={row['providers_used']}"
+                )
         except Exception as exc:
             elapsed = round(time.perf_counter() - t0, 2)
             row["latency_seconds"] = elapsed
@@ -324,12 +357,12 @@ def run_evaluation(limit: int | None = None, resume: bool = False, sleep_seconds
         finally:
             llm_logger.removeHandler(handler)
 
-        _append_csv_row(RESULTS_CSV, row)
+        _append_csv_row(out_csv, row, columns=columns)
 
         if idx < len(pending) and sleep_seconds > 0:
             time.sleep(sleep_seconds)
 
-    logger.info(f"\nEvaluation complete. Per-question CSV saved to {RESULTS_CSV}")
+    logger.info(f"\nEvaluation complete. Per-question CSV saved to {out_csv}")
 
 
 def _parse_args():
@@ -337,9 +370,15 @@ def _parse_args():
     parser.add_argument("--limit", type=int, default=None, help="Run only the first N questions.")
     parser.add_argument("--resume", action="store_true", help="Skip question IDs already recorded in CSV.")
     parser.add_argument("--sleep", type=float, default=2.0, help="Seconds to sleep between questions (default: 2).")
+    parser.add_argument("--no-judge", action="store_true", help="Pipeline-only run over in-scope questions (skips LLM judge).")
     return parser.parse_args()
 
 
 if __name__ == "__main__":
     args = _parse_args()
-    run_evaluation(limit=args.limit, resume=args.resume, sleep_seconds=args.sleep)
+    run_evaluation(
+        limit=args.limit,
+        resume=args.resume,
+        sleep_seconds=args.sleep,
+        no_judge=args.no_judge,
+    )

@@ -5,6 +5,7 @@ from pathlib import Path
 import pandas as pd
 
 CSV_PATH = Path("eval/results/ragas_results.csv")
+CIT_CSV_PATH = Path("eval/results/citation_coverage_results.csv")
 RUN2_CSV_PATH = Path(r"E:\project1\_archive\ragas_results_run2.csv")
 SEC_CSV_PATH = Path("eval/results/security_results.csv")
 REL_JSON_PATH = Path("eval/results/reliability_results.json")
@@ -28,17 +29,20 @@ def _to_bool(val) -> bool:
 
 
 def _non_refusal_has_citation_rate(sub: pd.DataFrame) -> float:
-    if "has_citation" not in sub.columns or "answer" not in sub.columns:
-        if "has_citation" in sub.columns:
-            vals = sub["has_citation"].apply(_to_bool)
-            return float(vals.mean()) if len(vals) else 0.0
+    if "has_citation" not in sub.columns:
         return 0.0
-    # Exclude explicit guard_unavailable rows if present
-    mask = ~sub["guard_unavailable"].apply(_to_bool) if "guard_unavailable" in sub.columns else pd.Series(True, index=sub.index)
+    mask = pd.Series(True, index=sub.index)
+    if "guard_unavailable" in sub.columns:
+        mask = mask & (~sub["guard_unavailable"].apply(_to_bool))
+    if "is_refusal" in sub.columns:
+        mask = mask & (~sub["is_refusal"].apply(_to_bool))
     eligible = sub[mask]
     if len(eligible) == 0:
         return 0.0
-    return float(eligible["has_citation"].apply(_to_bool).mean())
+    has_valid = eligible["has_citation"].apply(_to_bool) & (
+        pd.to_numeric(eligible.get("citation_validity", 1.0), errors="coerce").fillna(1.0) > 0
+    )
+    return float(has_valid.mean())
 
 
 def main() -> None:
@@ -114,6 +118,22 @@ def main() -> None:
         )
 
     # Deterministic Retrieval & Citation Table
+    cit_df = pd.read_csv(CIT_CSV_PATH) if CIT_CSV_PATH.exists() else None
+    if cit_df is not None and not cit_df.empty:
+        for col in RET_METRICS:
+            if col in cit_df.columns:
+                cit_df[col] = pd.to_numeric(cit_df[col], errors="coerce")
+        cit_in_scope = cit_df[cit_df["domain"].isin(IN_SCOPE_DOMAINS)].copy()
+        cit_note = (
+            "> **Note:** `Hit@5`, `MRR`, and `Fact Coverage` come from Run 3; `Citation Validity`, "
+            "`Has Citation (Rate)` (`valid [Source N]` / non-refusal answers), and `Known gaps` come from a "
+            "later pipeline-only run (`python -X utf8 -m eval.custom_ragas --no-judge`) after citation normalization "
+            "and prompt tightening without overwriting the Run 3 LLM-judge tables."
+        )
+    else:
+        cit_in_scope = in_scope
+        cit_note = None
+
     lines.extend([
         "",
         "## Deterministic Retrieval & Citation Metrics (`eval/key_facts.py` — In-Scope 25)",
@@ -123,28 +143,32 @@ def main() -> None:
         (
             f"| **In-Scope KB Domains** | {len(in_scope)} | "
             f"{in_scope['hit_at_5'].mean():.3f} | {in_scope['mrr'].mean():.3f} | "
-            f"{in_scope['fact_coverage'].mean():.3f} | {in_scope['citation_validity'].mean():.3f} | "
-            f"{_non_refusal_has_citation_rate(in_scope):.3f} |"
+            f"{in_scope['fact_coverage'].mean():.3f} | {cit_in_scope['citation_validity'].mean():.3f} | "
+            f"{_non_refusal_has_citation_rate(cit_in_scope):.3f} |"
         ),
     ])
     for dom in IN_SCOPE_DOMAINS:
         sub = in_scope[in_scope["domain"] == dom]
+        c_sub = cit_in_scope[cit_in_scope["domain"] == dom]
         lines.append(
             f"| `{dom}` | {len(sub)} | "
             f"{sub['hit_at_5'].mean():.3f} | {sub['mrr'].mean():.3f} | "
-            f"{sub['fact_coverage'].mean():.3f} | {sub['citation_validity'].mean():.3f} | "
-            f"{_non_refusal_has_citation_rate(sub):.3f} |"
+            f"{sub['fact_coverage'].mean():.3f} | {c_sub['citation_validity'].mean():.3f} | "
+            f"{_non_refusal_has_citation_rate(c_sub):.3f} |"
         )
+    if cit_note:
+        lines.extend(["", cit_note])
 
-    uncited = in_scope[~in_scope["has_citation"].apply(_to_bool)]
+    uncited = cit_in_scope[~cit_in_scope["has_citation"].apply(_to_bool)]
     if uncited.empty:
-        uncited_line = "All 25 in-scope answers included at least one `[Source N]` citation."
+        uncited_line = "All 25 in-scope answers included at least one valid `[Source N]` citation."
     else:
-        uncited_items = ", ".join(
-            f"`id={int(r['id'])}` (`{r['domain']}`, `hit@5={int(r['hit_at_5']) if pd.notna(r['hit_at_5']) else 0}`)"
-            for _, r in uncited.sort_values("id").iterrows()
-        )
-        uncited_line = f"In-scope answers with no `[Source N]` citation ({len(uncited)}/{len(in_scope)}): {uncited_items}."
+        parts = []
+        for _, r in uncited.sort_values("id").iterrows():
+            is_ref = _to_bool(r["is_refusal"]) if "is_refusal" in r else False
+            reason = "refusal / insufficient context" if is_ref else f"factual answer omitted markers (hit@5={int(r['hit_at_5']) if pd.notna(r['hit_at_5']) else 0})"
+            parts.append(f"`id={int(r['id'])}` (`{r['domain']}` — {reason})")
+        uncited_line = f"In-scope answers with no `[Source N]` citation ({len(uncited)}/{len(cit_in_scope)}): " + ", ".join(parts) + "."
 
     lines.extend([
         "",

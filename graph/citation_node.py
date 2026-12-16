@@ -1,23 +1,35 @@
 """
 Plan 2 Step 3: Citation & Attribution node.
 
-Sits immediately after `generate`, before the answer is returned (per the
-roadmap's stated architecture) — kept separate from generate_node so
-generation and citation-formatting stay independent responsibilities.
-
-Builds the References list from REAL chunk metadata (source, section,
-domain_tag) — never invented by the LLM — and validates that every
-[Source N] the LLM cited inline actually corresponds to a real retrieved
-chunk, stripping any that don't (a model citing [Source 7] when only 4
-chunks were retrieved is a hallucinated citation, and silently leaving it
-in the answer would defeat the entire point of this step: verifiability).
+Sits immediately after `generate` / `out_of_scope`, before `scope_guard`.
+Normalises LLM citation variants (full-width 【Source N】, parentheses
+(Source N) / （Source N）, non-breaking spaces, and multi-source lists like
+[Source 1, 2]) into standard ASCII [Source N] markers BEFORE validating them
+against the real retrieved_docs and appending a References list from real
+metadata.
 """
-import re
 import logging
+import re
 
 logger = logging.getLogger("llm_manager")
 
 CITATION_PATTERN = re.compile(r"\[Source (\d+)\]")
+_VARIANT_CITATION_PATTERN = re.compile(
+    r"(?:\[|\u3010|\(|\uff08)\s*Source\s+(\d+(?:\s*,\s*(?:Source\s*)?\d+)*)\s*(?:\]|\u3011|\)|\uff09)",
+    re.IGNORECASE,
+)
+
+
+def _normalize_citations(text: str) -> str:
+    """Normalises bracket/spacing/multi-source citation variants to canonical ASCII [Source N]."""
+    if not text:
+        return text
+
+    def _replace(match: re.Match) -> str:
+        nums = re.findall(r"\d+", match.group(1))
+        return " ".join(f"[Source {n}]" for n in nums)
+
+    return _VARIANT_CITATION_PATTERN.sub(_replace, text)
 
 
 def _build_references(docs) -> tuple[list[dict], str]:
@@ -56,11 +68,11 @@ def _build_references(docs) -> tuple[list[dict], str]:
 
 def _strip_invalid_citations(answer: str, valid_count: int) -> tuple[str, list[int]]:
     """
-    Finds every [Source N] marker in the answer; any N outside 1..valid_count
-    is a hallucinated citation (references a chunk that was never retrieved).
-    Removes those specific markers from the text and returns which invalid
-    numbers were found, for logging.
+    Normalises citation variants first, then checks every [Source N] marker; any N
+    outside 1..valid_count is a hallucinated citation and is removed.
+    Returns (cleaned_answer, invalid_numbers).
     """
+    normalized = _normalize_citations(answer)
     invalid_found = []
 
     def _check(match):
@@ -70,7 +82,10 @@ def _strip_invalid_citations(answer: str, valid_count: int) -> tuple[str, list[i
             return ""  # drop the hallucinated marker entirely
         return match.group(0)
 
-    cleaned = CITATION_PATTERN.sub(_check, answer)
+    cleaned = CITATION_PATTERN.sub(_check, normalized)
+    if invalid_found:
+        cleaned = re.sub(r" {2,}", " ", cleaned)
+        cleaned = re.sub(r"\s+([.,;:])", r"\1", cleaned)
     return cleaned, invalid_found
 
 
@@ -78,16 +93,13 @@ def citation_node(state: dict) -> dict:
     """
     Validates inline [Source N] citations against the real retrieved_docs,
     strips any hallucinated ones, and appends a References list built from
-    real chunk metadata. Also returns `citations` as structured data on
-    state, so API consumers (main.py) can surface citations separately from
-    the answer text if desired, rather than only as appended plain text.
+    real chunk metadata.
     """
     docs = state.get("retrieved_docs", [])
     raw_answer = state.get("answer", "")
 
     if not docs:
-        # direct_answer / out_of_scope paths reach here with no retrieved_docs
-        # if wired in unconditionally — nothing to cite, pass through untouched.
+        # direct_answer / empty-docs refusal paths have nothing to cite - pass through untouched.
         return {"answer": raw_answer, "citations": []}
 
     citations, references_text = _build_references(docs)
