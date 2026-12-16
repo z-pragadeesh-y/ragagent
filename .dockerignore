@@ -19,10 +19,11 @@ __pycache__/
 # --- Runtime databases & ephemeral session artifacts ---
 checkpoints.sqlite*
 feedback.sqlite*
+.chroma/
 .chroma_sessions/
 data/uploaded_markdown/
 
-# --- Docs, evals, tests & non-runtime files (data/raw/*.md and .chroma/ MUST stay included) ---
+# --- Docs, evals, tests & non-runtime files (data/raw/*.md MUST stay included; .chroma/ is built in-image) ---
 docs/
 eval/
 tests/

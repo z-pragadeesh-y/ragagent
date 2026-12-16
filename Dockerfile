@@ -45,6 +45,7 @@ ENV TRANSFORMERS_OFFLINE=1
 # This layer changes every time you edit code, so it's placed last -
 # keeps the expensive dependency layer above cached and untouched.
 COPY . .
+RUN python -m ingestion.vectorstore
 
 # --- Document which port the app listens on ---
 # This is metadata only (doesn't actually publish the port) - actual
@@ -56,5 +57,5 @@ COPY . .
 # "listen on all network interfaces," which lets Docker's port mapping
 # actually forward traffic in from outside.
 
-EXPOSE 8080
+EXPOSE 8000
 CMD uvicorn api.main:app --host 0.0.0.0 --port ${PORT:-8000}

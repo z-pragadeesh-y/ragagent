@@ -203,7 +203,7 @@ docker build -t ragagent .
 docker run -p 8000:8000 --env-file .env ragagent
 ```
 
-Then open `http://localhost:8000/docs` (or `GET http://localhost:8000/health`). Note that the image is about **3.4 GB** and the first build takes **~15 minutes** because CPU PyTorch and both HuggingFace models (`all-MiniLM-L6-v2` and `ms-marco-MiniLM-L-6-v2`) are baked into the image.
+No local `.chroma/` directory or prior Step 3 is required: the `Dockerfile` builds the vector store directly inside the image from `data/raw/*.md`. Once running, open `http://localhost:8000/docs` (or `GET http://localhost:8000/health`). Note that the image is about **3.4 GB** and the first build takes **~15-20 minutes** because CPU PyTorch, both HuggingFace models (`all-MiniLM-L6-v2` and `ms-marco-MiniLM-L-6-v2`), and the vector store ingestion are built into the image.
 
 ### Deployment notes
 
