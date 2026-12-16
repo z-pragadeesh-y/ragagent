@@ -36,19 +36,29 @@ def _parse_doc_frontmatter(content: str) -> dict:
 
 def _split_into_sections(content: str) -> list[dict]:
     """Splits content on section-marker blocks, returning [{section_title, parent_section, text}]."""
-    matches = list(SECTION_MARKER_PATTERN.finditer(content))
+    body = DOC_FRONTMATTER_PATTERN.sub("", content, count=1)
+    matches = list(SECTION_MARKER_PATTERN.finditer(body))
     sections = []
 
     if not matches:
         # No section markers found at all (shouldn't happen given our corpus, but fail safe)
-        return [{"section_title": "", "parent_section": "", "text": content}]
+        text = body.strip()
+        return [{"section_title": "", "parent_section": "", "text": text}] if text else []
+
+    pre_text = body[:matches[0].start()].strip()
+    if len(pre_text) > 50:
+        sections.append({
+            "section_title": "Introduction",
+            "parent_section": "",
+            "text": pre_text,
+        })
 
     for i, match in enumerate(matches):
         section_title = match.group(1).strip()
         parent_section = match.group(2).strip()
         start = match.end()
-        end = matches[i + 1].start() if i + 1 < len(matches) else len(content)
-        text = content[start:end].strip()
+        end = matches[i + 1].start() if i + 1 < len(matches) else len(body)
+        text = body[start:end].strip()
         if text:
             sections.append({
                 "section_title": section_title,

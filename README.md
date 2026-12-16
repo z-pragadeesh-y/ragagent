@@ -164,7 +164,7 @@ cp .env.example .env
 
 ### 3. Build the vector store
 
-`.chroma/` is gitignored, so build the persistent Chroma collection (`ragagent_structured`, 997 chunks) from `data/raw/*.md` before starting the API. This takes **~1?2 minutes on CPU** and downloads the ~80 MB `sentence-transformers/all-MiniLM-L6-v2` embedding model once on first run:
+`.chroma/` is gitignored, so build the persistent Chroma collection (`ragagent_structured`, 1026 chunks) from `data/raw/*.md` before starting the API. This takes **~1?2 minutes on CPU** and downloads the ~80 MB `sentence-transformers/all-MiniLM-L6-v2` embedding model once on first run:
 
 ```bash
 python -m ingestion.vectorstore

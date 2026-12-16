@@ -177,7 +177,7 @@ GOLDEN_SET = [
     },
     {
         "question": "How much did global healthy life expectancy (HALE) at birth drop between 2019 and 2021 due to COVID-19?",
-        "ground_truth": "It dropped from 63.5 years in 2019 to 61.9 years in 2021, a decline of 1.6 years.",
+        "ground_truth": "Global HALE dropped from 63.5 years in 2019 to 61.9 years in 2021, a decline of about 1.6 years (the chapter's mortality/morbidity breakdown states 1.54 years).",
         "domain_tag": "health",
         "source_file": "document_4_Health_optimized.md",
     },
