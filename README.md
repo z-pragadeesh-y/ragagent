@@ -318,4 +318,5 @@ MIT — see [LICENSE](./LICENSE).
 
 ## Project Background
 
-This project was built incrementally and documented in detail as it progressed. See [`docs/DEVLOG.md`](./docs/DEVLOG.md) for the historical build log and bug investigations encountered along the way.
+This project was built incrementally and documented in detail as it progressed. See [`docs/DEVLOG.md`](./docs/DEVLOG.md) for the historical build log and bug investigations encountered along the way
+
